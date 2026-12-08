@@ -1,5 +1,6 @@
 // src/components/home/modals/SettingsModal.tsx
 import React, { useState, useEffect } from 'react';
+import { registerWebPushForCurrentDevice } from '../../../services/webPushService';
 import {
   View,
   Text,
@@ -236,12 +237,37 @@ export const SettingsModal: React.FC<{
     }
   };
 
-  const handleToggleMasterNotif = async (enabled: boolean) => {
-    await updateNotificationPrefs({ masterEnabled: enabled });
-    if (!enabled) {
-      await LocalNotificationService.clearAllReminders();
-    }
-  };
+  const handleActivateDevicePush = async () => {
+  if (Platform.OS !== 'web') return;
+  const result = await registerWebPushForCurrentDevice();
+
+  if (result.status === 'ENABLED') {
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    Alert.alert(
+      'Đã bật thông báo đẩy',
+      'Thiết bị này sẽ nhận thông báo ngoài màn hình khóa ngay khi người ấy gửi Locket!',
+    );
+  } else if (result.status === 'IOS_NEEDS_HOME_SCREEN') {
+    Alert.alert(
+      'Hướng dẫn cho iPhone (iOS)',
+      'Trên iPhone, bạn hãy bấm biểu tượng Chia sẻ (□↑) ở thanh dưới cùng của Safari → chọn "Thêm vào MH chính", sau đó mở app từ icon ngoài màn hình chính rồi bấm lại nút này nhé!',
+    );
+  } else if (result.status === 'DENIED') {
+    Alert.alert(
+      'Quyền thông báo đang bị chặn',
+      'Trình duyệt đang chặn thông báo của trang web này. Bạn hãy mở phần Cài đặt của trình duyệt để cho phép lại nhé.',
+    );
+  }
+};
+
+const handleToggleMasterNotif = async (enabled: boolean) => {
+  await updateNotificationPrefs({ masterEnabled: enabled });
+  if (enabled) {
+    await handleActivateDevicePush();
+  } else {
+    await LocalNotificationService.clearAllReminders();
+  }
+};
 
   const handleBackup = async () => {
     const jsonData = await onExportBackup();
@@ -807,7 +833,30 @@ export const SettingsModal: React.FC<{
                   onValueChange={handleToggleMasterNotif}
                 />
               </View>
-
+               {notificationPrefs.masterEnabled && Platform.OS === 'web' && (
+    <Pressable
+      style={[
+        styles.secondaryBtn,
+        {
+          backgroundColor: colors.primaryContainer,
+          marginTop: 6,
+          marginBottom: 10,
+          alignSelf: 'stretch',
+        },
+      ]}
+      onPress={() => void handleActivateDevicePush()}
+    >
+      <Text
+        style={{
+          color: colors.onPrimaryContainer,
+          fontSize: 12,
+          fontWeight: '700',
+        }}
+      >
+        🔔 Kích hoạt thông báo đẩy trên thiết bị này
+      </Text>
+    </Pressable>
+  )}   
               {notificationPrefs.masterEnabled && (
                 <>
                   <View style={styles.switchRow}>

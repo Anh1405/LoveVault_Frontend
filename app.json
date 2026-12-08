@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "lovevault-mobile",
+    "name": "LoveVault",
     "slug": "lovevault-mobile",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -31,6 +31,13 @@
       "package": "com.anonymous.lovevaultmobile"
     },
     "web": {
+      "name": "LoveVault",
+      "shortName": "LoveVault",
+      "display": "standalone",
+      "orientation": "portrait",
+      "themeColor": "#F43F5E",
+      "backgroundColor": "#FFFFFF",
+      "startUrl": "/",
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
