@@ -58,6 +58,6 @@ export async function registerWebPushForCurrentDevice(): Promise<PushSetupResult
     });
   }
 
-  await api.post('/couple/push-subscribe', { subscription });
+  await api.post('/api/v1/couples/push-subscribe', { subscription });
   return { status: 'ENABLED' };
 }
