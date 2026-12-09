@@ -1,6 +1,15 @@
 // public/sw.js
+self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+
 self.addEventListener('push', (event) => {
-  const data = event.data ? event.data.json() : {};
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {
+    data = { body: event.data ? event.data.text() : '' };
+  }
+
   const title = data.title || 'LoveVault 💕';
   const options = {
     body: data.body || 'Người ấy vừa gửi cho bạn một khoảnh khắc mới!',

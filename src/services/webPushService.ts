@@ -2,8 +2,10 @@
 import { Platform } from 'react-native';
 import { api } from './api';
 
-const VAPID_PUBLIC_KEY = 'DÁN_VAPID_PUBLIC_KEY_CỦA_BẠN_VÀO_ĐÂY';
+const VAPID_PUBLIC_KEY = (process.env.EXPO_PUBLIC_VAPID_PUBLIC_KEY || '')
 
+    .trim()
+    .replace(/^["']|["']$/g, '');
 function urlBase64ToUint8Array(base64String: string): Uint8Array {
   const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
   const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
@@ -20,7 +22,7 @@ export type PushSetupResult =
   | { status: 'IOS_NEEDS_HOME_SCREEN' }
   | { status: 'DENIED' }
   | { status: 'UNSUPPORTED' };
-
+if (!VAPID_PUBLIC_KEY) throw new Error('Thiếu EXPO_PUBLIC_VAPID_PUBLIC_KEY');
 export async function registerWebPushForCurrentDevice(): Promise<PushSetupResult> {
   if (Platform.OS !== 'web' || typeof window === 'undefined') {
     return { status: 'UNSUPPORTED' };
