@@ -254,7 +254,7 @@ export const SettingsModal: React.FC<{
         const updatedUser = { ...user, fullName: cleanName };
         await setAuth(token, updatedUser, user.coupleId);
         try {
-          await api.patch('/api/v1/users/me', { fullName: cleanName });
+          await api.patch('/api/v1/auth/me', { fullName: cleanName });
         } catch {
           serverNameSynced = false;
         }
@@ -493,7 +493,7 @@ export const SettingsModal: React.FC<{
         async () => {
           setDeletingAccount(true);
           try {
-            await api.delete('/api/v1/users/me');
+            await api.delete('/api/v1/auth/me');
             onClose();
             onLogout();
           } catch (err: any) {
