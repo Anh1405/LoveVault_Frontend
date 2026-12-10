@@ -15,47 +15,84 @@ import {
 } from '../services/cloudMediaService';
 import { useAuthStore } from '../store/useAuthStore';
 import { useSettingsStore } from '../store/useSettingsStore';
-import type { LocketSnapView } from '../components/home/locketReactions';
+import {
+    LocketReactionObject,
+    LocketSnapView,
+    parseReactionEntry,
+} from '../components/home/locketReactions';
+import type { LocketCommentItem } from '../components/home/LocketSnapCard';
 
 const RAW_BASE_URL =
     process.env.EXPO_PUBLIC_API_URL || 'https://lovevault-appmoblie.onrender.com';
-const SOCKET_BASE_URL = RAW_BASE_URL.replace(/\/+$/, '');
+const SOCKET_BASE_URL = RAW_BASE_URL.replace(/\/api\/v1\/?$/, '').replace(
+    /\/+$/,
+    '',
+);
 
-// LocketSnapView.reactions là string[] (mỗi phần tử là một emoji).
-// Server / cache có thể trả object { emoji, userId, ... } hoặc dữ liệu hỏng,
-// nên chuẩn hóa mọi thứ về mảng chuỗi emoji để summarizeReactions không còn lỗi
-// "n.replace is not a function".
-const sanitizeReactions = (raw: unknown): string[] => {
+// Giữ nguyên object { id, userId, senderName, emoji, createdAt } để LocketReactionSheet
+// hiển thị đúng ai thả cảm xúc nào lúc mấy giờ, đồng thời vẫn chấp nhận dữ liệu string cũ.
+const sanitizeReactions = (raw: unknown): LocketReactionObject[] => {
     if (!Array.isArray(raw)) return [];
-    const result: string[] = [];
-    raw.forEach((r: any) => {
-        let emoji = '';
-        if (typeof r === 'string') {
-            emoji = r;
-        } else if (r && typeof r === 'object') {
-            const candidate = r.emoji ?? r.reaction ?? r.type;
-            if (typeof candidate === 'string') emoji = candidate;
+    const result: LocketReactionObject[] = [];
+    for (const item of raw as any[]) {
+        const parsed = parseReactionEntry(item);
+        if (parsed) {
+            result.push(parsed);
+            continue;
         }
-        emoji = emoji.trim();
-        if (emoji) result.push(emoji);
-    });
+        if (item && typeof item === 'object') {
+            const fallbackEmoji = item.reaction ?? item.type;
+            if (typeof fallbackEmoji === 'string' && fallbackEmoji.trim()) {
+                result.push({
+                    id: typeof item.id === 'string' ? item.id : undefined,
+                    userId: item.userId ? String(item.userId).trim() : undefined,
+                    senderName:
+                        typeof item.senderName === 'string' ? item.senderName : undefined,
+                    emoji: fallbackEmoji.trim(),
+                    createdAt:
+                        typeof item.createdAt === 'string' ? item.createdAt : undefined,
+                });
+            }
+        }
+    }
     return result;
+};
+
+const reactionSignature = (list: unknown): string => {
+    if (!Array.isArray(list) || list.length === 0) return '0';
+    const first = parseReactionEntry(list[0]);
+    const last = parseReactionEntry(list[list.length - 1]);
+    return `${list.length}:${first?.userId || ''}:${first?.id || ''}:${last?.userId || ''}:${last?.id || ''}:${last?.emoji || ''}:${last?.createdAt || ''}`;
 };
 
 const sameSnapList = (a: LocketSnapView[], b: LocketSnapView[]) => {
     if (a.length !== b.length) return false;
     for (let i = 0; i < a.length; i++) {
-        const reactionsA = Array.isArray(a[i]?.reactions) ? a[i].reactions : [];
-        const reactionsB = Array.isArray(b[i]?.reactions) ? b[i].reactions : [];
         if (
             a[i].id !== b[i].id ||
             a[i].uri !== b[i].uri ||
-            reactionsA.length !== reactionsB.length
+            reactionSignature(a[i]?.reactions) !== reactionSignature(b[i]?.reactions)
         ) {
             return false;
         }
     }
     return true;
+};
+
+const mergeCommentLists = (
+    base: LocketCommentItem[],
+    incoming: LocketCommentItem[],
+): LocketCommentItem[] => {
+    const byId = new Map<string, LocketCommentItem>();
+    for (const c of base) {
+        if (c?.id) byId.set(c.id, c);
+    }
+    for (const c of incoming) {
+        if (c?.id) byId.set(c.id, c);
+    }
+    return Array.from(byId.values()).sort((a, b) =>
+        String(a.createdAt || '').localeCompare(String(b.createdAt || '')),
+    );
 };
 
 export function useRealtimeLocket() {
@@ -82,15 +119,37 @@ export function useRealtimeLocket() {
     );
 
     const [locketSnaps, setLocketSnaps] = useState<LocketSnapView[]>([]);
+    const [commentsBySnapId, setCommentsBySnapId] = useState<
+        Record<string, LocketCommentItem[]>
+    >({});
     const [locketLive, setLocketLive] = useState<boolean>(true);
+    const [qaSocket, setQaSocket] = useState<Socket | null>(null);
 
     const snapsRef = useRef<LocketSnapView[]>(locketSnaps);
     snapsRef.current = locketSnaps;
+
+    const currentUserIdRef = useRef<string>(currentUserId);
+    currentUserIdRef.current = currentUserId;
 
     const deletedIdsTombstoneRef = useRef<Set<string>>(new Set());
     const mutationInFlightRef = useRef<number>(0);
     const socketRef = useRef<Socket | null>(null);
     const prevTopSnapIdRef = useRef<string | null>(null);
+
+    const addLocalComment = useCallback(
+        (snapId: string, comment: LocketCommentItem) => {
+            if (!snapId || !comment?.id) return;
+            setCommentsBySnapId((prev) => {
+                const current = prev[snapId] || [];
+                if (current.some((c) => c.id === comment.id)) return prev;
+                return {
+                    ...prev,
+                    [snapId]: mergeCommentLists(current, [comment]),
+                };
+            });
+        },
+        [],
+    );
 
     const mapCloudSnapToView = useCallback(
         (s: any): LocketSnapView => {
@@ -107,8 +166,8 @@ export function useRealtimeLocket() {
                 id: s.id,
                 uri: s.remoteUrl || s.uri,
                 remoteUrl: s.remoteUrl || s.uri,
-                ownerId: uploaderId,
-                senderId: uploaderId,
+                ownerId: String(uploaderId),
+                senderId: String(uploaderId),
                 senderName: isMine ? myProfile.nickname : partnerProfile.nickname,
                 isMine,
                 stampBadge: s.stamp || s.stampBadge || '💕 Đang nhớ đằng ấy',
@@ -162,6 +221,35 @@ export function useRealtimeLocket() {
                 const rawCloudSnaps = Array.isArray(workspaceData?.locketSnaps)
                     ? workspaceData.locketSnaps
                     : [];
+
+                const incomingCommentsMap: Record<string, LocketCommentItem[]> = {};
+                let hasIncomingComments = false;
+                for (const s of rawCloudSnaps as any[]) {
+                    if (s?.id && Array.isArray(s.comments) && s.comments.length > 0) {
+                        incomingCommentsMap[s.id] = s.comments;
+                        hasIncomingComments = true;
+                    }
+                }
+                if (hasIncomingComments) {
+                    setCommentsBySnapId((prev) => {
+                        let changed = false;
+                        const next = { ...prev };
+                        for (const [snapId, serverList] of Object.entries(
+                            incomingCommentsMap,
+                        )) {
+                            const prevList = prev[snapId] || [];
+                            const merged = mergeCommentLists(prevList, serverList);
+                            if (
+                                merged.length !== prevList.length ||
+                                merged.some((c, idx) => c.id !== prevList[idx]?.id)
+                            ) {
+                                next[snapId] = merged;
+                                changed = true;
+                            }
+                        }
+                        return changed ? next : prev;
+                    });
+                }
 
                 const cloudMapped = rawCloudSnaps
                     .filter(
@@ -234,6 +322,7 @@ export function useRealtimeLocket() {
             });
 
             socketRef.current = socket;
+            setQaSocket(socket);
 
             socket.on('connect', () => {
                 if (isMounted) setLocketLive(true);
@@ -242,7 +331,9 @@ export function useRealtimeLocket() {
             socket.on('locket:snap_created', (incomingSnap: any) => {
                 if (!isMounted || !incomingSnap?.id) return;
                 const formatted = mapCloudSnapToView(incomingSnap);
-                void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+                void Haptics.notificationAsync(
+                    Haptics.NotificationFeedbackType.Success,
+                );
 
                 setLocketSnaps((prev) => {
                     if (prev.some((s) => s.id === formatted.id)) return prev;
@@ -270,13 +361,26 @@ export function useRealtimeLocket() {
                         void storage.setItem(cacheKey, JSON.stringify(next));
                         return next;
                     });
+
+                    setCommentsBySnapId((prev) => {
+                        if (!prev[payload.snapId]) return prev;
+                        const next = { ...prev };
+                        delete next[payload.snapId];
+                        return next;
+                    });
                 },
             );
 
-            // Cập nhật cảm xúc Realtime từ đối phương an toàn
+            // Cập nhật cảm xúc Realtime từ đối phương, giữ nguyên userId + createdAt
             socket.on(
                 'locket:snap_reacted',
-                (payload: { snapId: string; userId: string; emoji: string; reactions?: any[] }) => {
+                (payload: {
+                    snapId: string;
+                    userId: string;
+                    emoji: string;
+                    createdAt?: string;
+                    reactions?: any[];
+                }) => {
                     if (!isMounted || !payload?.snapId) return;
                     void Haptics.selectionAsync().catch(() => null);
 
@@ -285,11 +389,44 @@ export function useRealtimeLocket() {
                             if (s.id !== payload.snapId) return s;
                             const updatedReactions = Array.isArray(payload.reactions)
                                 ? sanitizeReactions(payload.reactions)
-                                : sanitizeReactions([...sanitizeReactions(s.reactions), payload.emoji]);
+                                : [
+                                    ...sanitizeReactions(s.reactions),
+                                    {
+                                        id: `${payload.userId || 'partner'}_${Date.now()}`,
+                                        userId: payload.userId
+                                            ? String(payload.userId).trim()
+                                            : undefined,
+                                        emoji: String(payload.emoji || '').trim(),
+                                        createdAt: payload.createdAt || new Date().toISOString(),
+                                    },
+                                ].filter((r) => Boolean(r.emoji));
                             return { ...s, reactions: updatedReactions };
                         });
                         void storage.setItem(cacheKey, JSON.stringify(next));
                         return next;
+                    });
+                },
+            );
+
+            // Nhận bình luận mới dưới ảnh Locket ngay ngoài feed
+            socket.on(
+                'locket:snap_commented',
+                (payload: { snapId?: string; comment?: LocketCommentItem }) => {
+                    if (!isMounted || !payload?.snapId || !payload?.comment?.id) return;
+                    const snapId = payload.snapId;
+                    const incoming = payload.comment;
+
+                    if (String(incoming.senderId) !== String(currentUserIdRef.current)) {
+                        void Haptics.selectionAsync().catch(() => null);
+                    }
+
+                    setCommentsBySnapId((prev) => {
+                        const current = prev[snapId] || [];
+                        if (current.some((c) => c.id === incoming.id)) return prev;
+                        return {
+                            ...prev,
+                            [snapId]: mergeCommentLists(current, [incoming]),
+                        };
                     });
                 },
             );
@@ -318,6 +455,7 @@ export function useRealtimeLocket() {
                 socketRef.current.disconnect();
                 socketRef.current = null;
             }
+            setQaSocket(null);
         };
     }, [cacheKey, syncLocketsFromCloud, mapCloudSnapToView]);
 
@@ -432,6 +570,13 @@ export function useRealtimeLocket() {
                 return next;
             });
 
+            setCommentsBySnapId((prev) => {
+                if (!prev[snapId]) return prev;
+                const next = { ...prev };
+                delete next[snapId];
+                return next;
+            });
+
             if (socketRef.current?.connected) {
                 socketRef.current.emit('locket:delete_snap', {
                     snapId,
@@ -453,33 +598,44 @@ export function useRealtimeLocket() {
         [cacheKey],
     );
 
-    // THẢ CẢM XÚC AN TOÀN (CHỐNG CRASH MÀN HÌNH TRẮNG)
     const reactSnapRealtime = useCallback(
         async (snapId: string, emoji: string) => {
             void Haptics.selectionAsync().catch(() => null);
 
+            const cleanEmoji = emoji.trim();
+            if (!cleanEmoji) return;
+
+            const optimisticEntry: LocketReactionObject = {
+                id: `${currentUserId}_${Date.now()}`,
+                userId: String(currentUserId),
+                senderName: myProfile.nickname,
+                emoji: cleanEmoji,
+                createdAt: new Date().toISOString(),
+            };
+
             setLocketSnaps((prev) => {
                 const next = prev.map((s) => {
                     if (s.id !== snapId) return s;
-                    // reactions luôn là mảng chuỗi emoji, phần tử cuối là lượt mới nhất
-                    return { ...s, reactions: sanitizeReactions([...sanitizeReactions(s.reactions), emoji]) };
+                    return {
+                        ...s,
+                        reactions: [...sanitizeReactions(s.reactions), optimisticEntry],
+                    };
                 });
                 void storage.setItem(cacheKey, JSON.stringify(next));
                 return next;
             });
 
             if (!String(snapId).startsWith('locket_')) {
-                // Khóa vòng đồng bộ 2 giây trong lúc đang gửi, tránh bị kéo dữ liệu cũ đè lại số vừa tăng
                 mutationInFlightRef.current += 1;
                 try {
                     const res = await api.post(`/api/v1/media/${snapId}/reactions`, {
-                        emoji,
+                        emoji: cleanEmoji,
                     });
 
-                    // Dùng danh sách từ server làm chuẩn; không thu nhỏ nếu còn lượt bấm khác đang chờ phản hồi
                     const serverReactions = Array.isArray(res.data?.reactions)
                         ? sanitizeReactions(res.data.reactions)
                         : null;
+
                     if (serverReactions) {
                         setLocketSnaps((prev) => {
                             const next = prev.map((s) => {
@@ -501,23 +657,26 @@ export function useRealtimeLocket() {
                     if (socketRef.current?.connected) {
                         socketRef.current.emit('locket:react_snap', {
                             snapId,
-                            emoji,
+                            emoji: cleanEmoji,
                             reactions: res.data?.reactions,
                         });
                     }
                 } catch {
-                    // Mất mạng: giữ số đã tăng trên máy, vòng đồng bộ sau sẽ cập nhật lại theo server
+                    // Mất mạng: giữ lượt thả trên máy, vòng đồng bộ sau sẽ cập nhật lại theo server
                 } finally {
                     mutationInFlightRef.current -= 1;
                 }
             }
         },
-        [currentUserId, cacheKey],
+        [currentUserId, myProfile.nickname, cacheKey],
     );
 
     return {
         locketSnaps,
         locketLive,
+        qaSocket,
+        commentsBySnapId,
+        addLocalComment,
         captureFromCameraCard,
         pickLocketFromGallery,
         deleteSnapRealtime,

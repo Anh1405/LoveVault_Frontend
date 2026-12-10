@@ -2,29 +2,31 @@
 
 export const LOCKET_REACTION_EMOJIS = ['❤️', '😍', '😂', '🔥', '🥺', '😡'] as const;
 
-/** Dạng tối thiểu của một ảnh Locket mà thẻ ảnh và bảng chi tiết cần. */
+export interface LocketReactionObject {
+  id?: string;
+  userId?: string;
+  senderName?: string;
+  emoji: string;
+  createdAt?: string;
+}
+
+export type LocketReactionEntry = string | LocketReactionObject;
+
 export interface LocketSnapView {
   id: string;
-  /**
-   * Mã người đăng ảnh (Bắt buộc). Phải điền khi tạo ảnh mới hoặc map dữ liệu từ store.
-   */
   ownerId: string;
   uri: string;
   senderName: string;
   stampBadge?: string;
   createdAtTime?: string;
   caption?: string;
-  /** Thứ tự thả cảm xúc, phần tử cuối là lượt mới nhất. */
-  reactions: string[];
+  /** Chấp nhận cả object { userId, emoji, createdAt } từ server lẫn string cũ. */
+  reactions: LocketReactionEntry[];
 }
 
-/**
- * Chỉ người đăng ảnh mới được xóa.
- * Chuẩn hóa chuỗi (String + trim) để tránh lỗi lệch kiểu dữ liệu hoặc dư khoảng trắng.
- */
 export function canDeleteSnap(
-  snap: Pick<LocketSnapView, 'ownerId'> | null | undefined,
-  viewerId: string | null | undefined,
+    snap: Pick<LocketSnapView, 'ownerId'> | null | undefined,
+    viewerId: string | null | undefined,
 ): boolean {
   const owner = snap?.ownerId ? String(snap.ownerId).trim() : '';
   const viewer = viewerId ? String(viewerId).trim() : '';
@@ -32,29 +34,38 @@ export function canDeleteSnap(
   return owner === viewer;
 }
 
-/** Tự động điều chỉnh số chip cảm xúc hiển thị trên thanh tóm tắt tùy độ rộng màn hình */
 export function getResponsiveMaxVisibleChips(screenWidth: number): number {
   if (screenWidth < 350) return 3;
   if (screenWidth >= 520) return 6;
   return 4;
 }
 
-/** Bỏ ký tự chọn biến thể emoji (U+FE0F) để "❤" và "❤️" được tính là một. */
-export const normalizeEmoji = (emoji: unknown): string =>
-  toEmojiString(emoji).replace(/\uFE0F/g, '');
-
-/**
- * Ép một phần tử reaction bất kỳ về chuỗi emoji.
- * Chấp nhận chuỗi, hoặc object dạng { emoji } từ server / cache cũ; mọi thứ khác thành ''.
- */
-export function toEmojiString(value: unknown): string {
-  if (typeof value === 'string') return value;
-  if (value && typeof value === 'object') {
-    const candidate = (value as { emoji?: unknown }).emoji;
-    if (typeof candidate === 'string') return candidate;
+export function parseReactionEntry(value: unknown): LocketReactionObject | null {
+  if (typeof value === 'string') {
+    const clean = value.trim();
+    return clean ? { emoji: clean } : null;
   }
-  return '';
+  if (value && typeof value === 'object') {
+    const raw = value as Record<string, unknown>;
+    const emoji = typeof raw.emoji === 'string' ? raw.emoji.trim() : '';
+    if (!emoji) return null;
+    return {
+      id: typeof raw.id === 'string' ? raw.id : undefined,
+      userId: raw.userId ? String(raw.userId).trim() : undefined,
+      senderName: typeof raw.senderName === 'string' ? raw.senderName : undefined,
+      emoji,
+      createdAt: typeof raw.createdAt === 'string' ? raw.createdAt : undefined,
+    };
+  }
+  return null;
 }
+
+export function toEmojiString(value: unknown): string {
+  return parseReactionEntry(value)?.emoji ?? '';
+}
+
+export const normalizeEmoji = (emoji: unknown): string =>
+    toEmojiString(emoji).replace(/\uFE0F/g, '');
 
 const REACTION_LABELS: Record<string, string> = {
   '❤': 'Yêu thích',
@@ -66,35 +77,55 @@ const REACTION_LABELS: Record<string, string> = {
 };
 
 export const getReactionLabel = (emoji: unknown): string =>
-  REACTION_LABELS[normalizeEmoji(emoji)] ?? 'Cảm xúc khác';
+    REACTION_LABELS[normalizeEmoji(emoji)] ?? 'Cảm xúc khác';
 
 export const formatReactionCount = (count: number): string =>
-  count > 99 ? '99+' : String(count);
+    count > 99 ? '99+' : String(count);
+
+export function formatReactionTime(iso?: string): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  const mo = String(d.getMonth() + 1).padStart(2, '0');
+  const now = new Date();
+  const isToday =
+      d.getDate() === now.getDate() &&
+      d.getMonth() === now.getMonth() &&
+      d.getFullYear() === now.getFullYear();
+  return isToday ? `${hh}:${mm}` : `${hh}:${mm} · ${dd}/${mo}`;
+}
 
 export interface ReactionSummaryItem {
   emoji: string;
   count: number;
-  /** Vị trí lượt thả gần nhất trong mảng reactions. */
   lastIndex: number;
+  /** Đếm số lượt theo từng userId để hiển thị ai thả bao nhiêu lượt */
+  byUser: Record<string, number>;
 }
 
-/**
- * Gom theo loại cảm xúc, loại nào vừa được thả gần đây nhất đứng đầu.
- * Tối đa 6 loại nên thanh tóm tắt không bao giờ tràn, dù có hàng trăm lượt thả.
- */
 export function summarizeReactions(reactions: readonly unknown[]): ReactionSummaryItem[] {
   const byKey = new Map<string, ReactionSummaryItem>();
   (Array.isArray(reactions) ? reactions : []).forEach((raw, index) => {
-    const emoji = toEmojiString(raw);
-    if (!emoji) return;
-    const key = normalizeEmoji(emoji);
+    const parsed = parseReactionEntry(raw);
+    if (!parsed) return;
+    const key = normalizeEmoji(parsed.emoji);
+    const uid = parsed.userId || '__unknown__';
     const prev = byKey.get(key);
     if (prev) {
       prev.count += 1;
       prev.lastIndex = index;
-      prev.emoji = emoji;
+      prev.emoji = parsed.emoji;
+      prev.byUser[uid] = (prev.byUser[uid] || 0) + 1;
     } else {
-      byKey.set(key, { emoji, count: 1, lastIndex: index });
+      byKey.set(key, {
+        emoji: parsed.emoji,
+        count: 1,
+        lastIndex: index,
+        byUser: { [uid]: 1 },
+      });
     }
   });
   return Array.from(byKey.values()).sort((a, b) => b.lastIndex - a.lastIndex);
@@ -103,22 +134,34 @@ export function summarizeReactions(reactions: readonly unknown[]): ReactionSumma
 export interface ReactionRun {
   key: string;
   emoji: string;
-  /** Số lượt thả liên tiếp cùng một loại. */
   count: number;
+  userId?: string;
+  senderName?: string;
+  latestAt?: string;
 }
 
-/** Lịch sử mới nhất trước, các lượt thả liên tiếp cùng loại gộp thành một dòng. */
+/** Lịch sử mới nhất trước; chỉ gộp các lượt thả liên tiếp của CÙNG MỘT NGƯỜI & CÙNG EMOJI. */
 export function buildReactionRuns(reactions: readonly unknown[]): ReactionRun[] {
   const runs: ReactionRun[] = [];
   const list = Array.isArray(reactions) ? reactions : [];
   for (let i = list.length - 1; i >= 0; i -= 1) {
-    const emoji = toEmojiString(list[i]);
-    if (!emoji) continue;
+    const parsed = parseReactionEntry(list[i]);
+    if (!parsed) continue;
     const last = runs[runs.length - 1];
-    if (last && normalizeEmoji(last.emoji) === normalizeEmoji(emoji)) {
+    const sameEmoji = last && normalizeEmoji(last.emoji) === normalizeEmoji(parsed.emoji);
+    const sameUser = (last?.userId ?? '') === (parsed.userId ?? '');
+
+    if (sameEmoji && sameUser) {
       last.count += 1;
     } else {
-      runs.push({ key: `run_${i}`, emoji, count: 1 });
+      runs.push({
+        key: parsed.id ? `run_${parsed.id}_${i}` : `run_${i}`,
+        emoji: parsed.emoji,
+        count: 1,
+        userId: parsed.userId,
+        senderName: parsed.senderName,
+        latestAt: parsed.createdAt,
+      });
     }
   }
   return runs;

@@ -5,6 +5,8 @@ import { RedesignedAlbumSection } from '../components/home/RedesignedAlbumSectio
 import { DatePlanTicketCard } from '../components/home/DatePlanTicketCard';
 import { useRealtimeDailyQA } from '../hooks/useRealtimeDailyQA';
 import { DailyQASection } from '../components/home/DailyQASection';
+import { LocketSnapCard, LocketCommentItem } from '../components/home/LocketSnapCard';
+import { LocketCommentSheet } from '../components/home/LocketCommentSheet';
 import {
     View,
     Text,
@@ -17,7 +19,6 @@ import {
     Platform,
     RefreshControl,
     Alert,
-    FlatList,
     Image,
     ActivityIndicator,
     NativeSyntheticEvent,
@@ -48,9 +49,12 @@ import { useAuthStore } from '../store/useAuthStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { getThemeColors, METRICS } from '../constants/theme';
 import { LocketCameraCard, LocketStampItem } from '../components/home/LocketCameraCard';
-import { LocketSnapCard } from '../components/home/LocketSnapCard';
 import { LocketReactionSheet } from '../components/home/LocketReactionSheet';
-import type { LocketSnapView } from '../components/home/locketReactions';
+import {
+    LocketReactionObject,
+    LocketSnapView,
+    parseReactionEntry,
+} from '../components/home/locketReactions';
 import {
     useCoupleWorkspace,
     ImportantEvent,
@@ -99,6 +103,16 @@ const ALBUM_CATEGORIES_STORAGE_KEY = (coupleId?: string | null, userId?: string 
 const ALBUM_ITEM_CATEGORY_MAP_KEY = (coupleId?: string | null, userId?: string | null) =>
     `lovevault_album_item_cat_map_v1_${coupleId || userId || 'guest'}`;
 
+const sanitizeCloudReactions = (raw: unknown): LocketReactionObject[] => {
+    if (!Array.isArray(raw)) return [];
+    const out: LocketReactionObject[] = [];
+    for (const r of raw) {
+        const parsed = parseReactionEntry(r);
+        if (parsed) out.push(parsed);
+    }
+    return out;
+};
+
 const COUPLE_LOCKET_STAMPS: LocketStampItem[] = [
     { id: '1', icon: '💕', label: 'Đang nhớ đằng ấy' },
     { id: '2', icon: '🍕', label: 'Báo cáo bữa ăn' },
@@ -112,8 +126,6 @@ const PAGE_LABELS = ['Locket', 'Không gian'] as const;
 const PAGE_SWITCH_PADDING = 3;
 
 const EMPTY_LIST: never[] = [];
-
-const locketSnapKeyExtractor = (snap: { id: string }) => snap.id;
 
 const downloadMediaOnWeb = async (mediaItem: CoupleMediaItem) => {
     const url = mediaItem.remoteUrl || mediaItem.uri;
@@ -282,6 +294,9 @@ export const HomeScreen = () => {
     const {
         locketSnaps: realtimeLocketSnaps = EMPTY_LIST,
         locketLive,
+        qaSocket,
+        commentsBySnapId: realtimeCommentsBySnapId,
+        addLocalComment: handleCommentAdded,
         captureFromCameraCard: handleCapturePhotoUri,
         pickLocketFromGallery: handlePickFromGallery,
         deleteSnapRealtime: handleDeleteLocketSnap,
@@ -479,24 +494,37 @@ export const HomeScreen = () => {
             if (seenIds.has(c.id) || seenUris.has(uri)) continue;
             seenIds.add(c.id);
             seenUris.add(uri);
+            const resolvedOwnerId = c.ownerId || c.uploaderId || c.senderId || c.userId || '';
+            const isMine =
+                Boolean(resolvedOwnerId) &&
+                Boolean(currentUserId) &&
+                String(resolvedOwnerId) === String(currentUserId);
             extraFromCloud.push({
                 id: c.id,
                 uri,
-                ownerId: c.ownerId || c.senderId || c.userId || null,
-                senderName: c.senderName || c.authorName || 'Người thương',
+                ownerId: resolvedOwnerId || null,
+                senderName: isMine
+                    ? myProfile.nickname
+                    : c.senderName || c.authorName || partnerProfile.nickname || 'Người thương',
                 stampBadge: c.stampBadge || c.stamp || '💕 Đang nhớ đằng ấy',
                 caption: c.caption || '',
                 createdAtTime:
                     c.createdAtTime ||
                     (c.createdAt ? new Date(c.createdAt).toLocaleString('vi-VN') : ''),
-                reactions: Array.isArray(c.reactions) ? c.reactions : [],
+                reactions: sanitizeCloudReactions(c.reactions),
             });
         }
 
         return extraFromCloud.length > 0
             ? [...realtimeLocketSnaps, ...extraFromCloud]
             : realtimeLocketSnaps;
-    }, [realtimeLocketSnaps, cloudMediaPayload?.locketSnaps]);
+    }, [
+        realtimeLocketSnaps,
+        cloudMediaPayload?.locketSnaps,
+        currentUserId,
+        myProfile.nickname,
+        partnerProfile.nickname,
+    ]);
 
     const lastBackupSignatureRef = useRef('');
     useEffect(() => {
@@ -970,6 +998,43 @@ export const HomeScreen = () => {
     );
 
     const [reactionSnapId, setReactionSnapId] = useState<string | null>(null);
+    const [commentSnapId, setCommentSnapId] = useState<string | null>(null);
+
+    // Gộp bình luận tải từ API workspace + bình luận realtime từ useRealtimeLocket
+    const commentsBySnapId = React.useMemo(() => {
+        const map: Record<string, LocketCommentItem[]> = {};
+        const cloudSnaps = Array.isArray(cloudMediaPayload?.locketSnaps)
+            ? cloudMediaPayload.locketSnaps
+            : [];
+
+        for (const s of cloudSnaps as any[]) {
+            if (s?.id && Array.isArray(s.comments)) {
+                map[s.id] = s.comments;
+            }
+        }
+
+        for (const [mediaId, rtList] of Object.entries(realtimeCommentsBySnapId)) {
+            const base = map[mediaId] || [];
+            const byId = new Map<string, LocketCommentItem>();
+            for (const c of base) {
+                if (c?.id) byId.set(c.id, c);
+            }
+            for (const c of rtList) {
+                if (c?.id) byId.set(c.id, c);
+            }
+            map[mediaId] = Array.from(byId.values()).sort((a, b) =>
+                String(a.createdAt || '').localeCompare(String(b.createdAt || '')),
+            );
+        }
+
+        return map;
+    }, [cloudMediaPayload?.locketSnaps, realtimeCommentsBySnapId]);
+
+    const commentSnap = React.useMemo(
+        () => mergedLocketSnaps.find((s) => s.id === commentSnapId) ?? null,
+        [mergedLocketSnaps, commentSnapId],
+    );
+    const closeCommentSheet = useCallback(() => setCommentSnapId(null), []);
 
     const switchSegWidth = Math.max(0, (switchWidth - PAGE_SWITCH_PADDING * 2) / 2);
 
@@ -1213,22 +1278,6 @@ export const HomeScreen = () => {
         [mergedLocketSnaps, reactionSnapId],
     );
     const closeReactionSheet = useCallback(() => setReactionSnapId(null), []);
-
-    const renderLocketSnap = useCallback(
-        ({ item }: { item: LocketSnapView }) => (
-            <View style={styles.centeredSection}>
-                <LocketSnapCard
-                    snap={item}
-                    colors={colors}
-                    viewerId={currentUserId}
-                    onDelete={handleDeleteLocketSnap}
-                    onReact={handleReactLocketSnap}
-                    onOpenReactions={setReactionSnapId}
-                />
-            </View>
-        ),
-        [colors, currentUserId, handleDeleteLocketSnap, handleReactLocketSnap],
-    );
 
     if (isAppLocked) {
         return (
@@ -1492,9 +1541,11 @@ export const HomeScreen = () => {
                                         snap={item}
                                         colors={colors}
                                         viewerId={currentUserId}
+                                        comments={commentsBySnapId[item.id] || EMPTY_LIST}
                                         onDelete={handleDeleteLocketSnap}
                                         onReact={handleReactLocketSnap}
                                         onOpenReactions={setReactionSnapId}
+                                        onOpenComments={(s) => setCommentSnapId(s.id)}
                                     />
                                 ))
                             )}
@@ -2454,6 +2505,15 @@ export const HomeScreen = () => {
                 viewerId={currentUserId}
                 onDeleteSnap={handleDeleteLocketSnap}
                 onClose={closeReactionSheet}
+            />
+
+            <LocketCommentSheet
+                visible={Boolean(commentSnap)}
+                snap={commentSnap}
+                colors={colors}
+                qaSocket={qaSocket}
+                onClose={closeCommentSheet}
+                onCommentAdded={handleCommentAdded}
             />
 
             {/* MODAL TẠO DANH MỤC ALBUM MỚI */}

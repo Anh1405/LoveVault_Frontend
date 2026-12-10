@@ -16,11 +16,13 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ThemeColors } from '../../constants/theme';
+import { useSettingsStore } from '../../store/useSettingsStore';
 import {
   LocketSnapView,
   ReactionRun,
   buildReactionRuns,
   canDeleteSnap,
+  formatReactionTime,
   getReactionLabel,
   summarizeReactions,
 } from './locketReactions';
@@ -32,25 +34,24 @@ interface LocketReactionSheetProps {
   snap: LocketSnapView | null;
   colors: ThemeColors;
   onClose: () => void;
-  /** Mã người đang dùng app. Nút xóa chỉ hiện khi trùng với ownerId của ảnh. */
   viewerId?: string | null;
-  /** Gọi khi chủ ảnh xác nhận xóa. Không truyền thì sheet không có nút xóa. */
   onDeleteSnap?: (snapId: string) => Promise<void> | void;
 }
 
 const keyExtractor = (item: ReactionRun) => item.key;
 
 export const LocketReactionSheet: React.FC<LocketReactionSheetProps> = ({
-  visible,
-  snap,
-  colors,
-  onClose,
-  viewerId,
-  onDeleteSnap,
-}) => {
+                                                                          visible,
+                                                                          snap,
+                                                                          colors,
+                                                                          onClose,
+                                                                          viewerId,
+                                                                          onDeleteSnap,
+                                                                        }) => {
   const insets = useSafeAreaInsets();
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const isLargeScreen = screenWidth >= 600;
+  const { myProfile, partnerProfile } = useSettingsStore();
 
   const [isDeleting, setIsDeleting] = useState(false);
 
@@ -61,32 +62,63 @@ export const LocketReactionSheet: React.FC<LocketReactionSheetProps> = ({
   const reactions = shown?.reactions;
   const total = reactions?.length ?? 0;
   const summary = useMemo(
-    () => (reactions ? summarizeReactions(reactions) : []),
-    [reactions, total],
+      () => (reactions ? summarizeReactions(reactions) : []),
+      [reactions, total],
   );
   const runs = useMemo(() => (reactions ? buildReactionRuns(reactions) : []), [reactions, total]);
   const maxCount = summary.reduce((max, item) => Math.max(max, item.count), 1);
 
   const canDelete = Boolean(onDeleteSnap) && canDeleteSnap(shown, viewerId);
 
-  const performDelete = useCallback(
-    async (snapId: string) => {
-      if (!onDeleteSnap) return;
-      setIsDeleting(true);
-      try {
-        await onDeleteSnap(snapId);
-        onClose();
-      } catch {
-        if (Platform.OS === 'web') {
-          window.alert('Chưa xóa được ảnh. Hãy kiểm tra kết nối mạng rồi thử lại.');
-        } else {
-          Alert.alert('Chưa xóa được ảnh', 'Hãy kiểm tra kết nối mạng rồi thử lại.');
+  const resolveActor = useCallback(
+      (userId?: string, fallbackName?: string) => {
+        const cleanViewer = viewerId ? String(viewerId).trim() : '';
+        const cleanUid = userId ? String(userId).trim() : '';
+
+        if (cleanUid && cleanViewer && cleanUid === cleanViewer) {
+          return {
+            name: `${myProfile.nickname} (Bạn)`,
+            avatarUri: myProfile.avatarUri,
+            emoji: myProfile.moodEmoji || '😊',
+            isMe: true,
+          };
         }
-      } finally {
-        setIsDeleting(false);
-      }
-    },
-    [onDeleteSnap, onClose],
+        if (cleanUid) {
+          return {
+            name: partnerProfile.nickname || fallbackName || 'Người thương',
+            avatarUri: partnerProfile.avatarUri,
+            emoji: partnerProfile.moodEmoji || '💕',
+            isMe: false,
+          };
+        }
+        return {
+          name: fallbackName || 'Thành viên phòng',
+          avatarUri: null,
+          emoji: '✨',
+          isMe: false,
+        };
+      },
+      [viewerId, myProfile, partnerProfile],
+  );
+
+  const performDelete = useCallback(
+      async (snapId: string) => {
+        if (!onDeleteSnap) return;
+        setIsDeleting(true);
+        try {
+          await onDeleteSnap(snapId);
+          onClose();
+        } catch {
+          if (Platform.OS === 'web') {
+            window.alert('Chưa xóa được ảnh. Hãy kiểm tra kết nối mạng rồi thử lại.');
+          } else {
+            Alert.alert('Chưa xóa được ảnh', 'Hãy kiểm tra kết nối mạng rồi thử lại.');
+          }
+        } finally {
+          setIsDeleting(false);
+        }
+      },
+      [onDeleteSnap, onClose],
   );
 
   const handleDelete = useCallback(() => {
@@ -97,7 +129,7 @@ export const LocketReactionSheet: React.FC<LocketReactionSheetProps> = ({
 
     if (Platform.OS === 'web') {
       const ok = window.confirm(
-        'Xóa ảnh này?\nẢnh sẽ bị xóa khỏi nhật ký Locket và không khôi phục được.',
+          'Xóa ảnh này?\nẢnh sẽ bị xóa khỏi nhật ký Locket và không khôi phục được.',
       );
       if (ok) void performDelete(snapId);
       return;
@@ -114,147 +146,184 @@ export const LocketReactionSheet: React.FC<LocketReactionSheetProps> = ({
   }, [shown, onDeleteSnap, viewerId, isDeleting, performDelete]);
 
   const renderRun = useCallback(
-    ({ item, index }: ListRenderItemInfo<ReactionRun>) => (
-      <View style={[styles.runRow, { borderBottomColor: colors.borderSubtle }]}>
-        <Text style={styles.runEmoji}>{item.emoji}</Text>
-        <Text style={{ flex: 1, fontSize: 13, color: colors.textPrimary }}>
-          {item.count > 1 ? `Thả ${item.count} lần liên tiếp` : 'Thả 1 lần'}
-        </Text>
-        {index === 0 && (
-          <View style={[styles.newestPill, { backgroundColor: colors.primaryContainer }]}>
-            <Text style={{ fontSize: 11, fontWeight: '700', color: colors.onPrimaryContainer }}>
-              Mới nhất
-            </Text>
-          </View>
-        )}
-      </View>
-    ),
-    [colors],
+      ({ item, index }: ListRenderItemInfo<ReactionRun>) => {
+        const actor = resolveActor(item.userId, item.senderName);
+        const timeText = formatReactionTime(item.latestAt);
+
+        return (
+            <View style={[styles.runRow, { borderBottomColor: colors.borderSubtle }]}>
+              <View
+                  style={[
+                    styles.runAvatar,
+                    {
+                      backgroundColor: actor.isMe ? colors.primaryContainer : colors.surfaceVariant,
+                    },
+                  ]}
+              >
+                {actor.avatarUri ? (
+                    <Image source={{ uri: actor.avatarUri }} style={styles.runAvatarImg} />
+                ) : (
+                    <Text style={{ fontSize: 13 }}>{actor.emoji}</Text>
+                )}
+              </View>
+
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 13, fontWeight: '700', color: colors.textPrimary }} numberOfLines={1}>
+                  {actor.name}
+                </Text>
+                <Text style={{ fontSize: 12, color: colors.textSecondary, marginTop: 1 }}>
+                  {item.count > 1 ? `Đã thả ${item.count} lần liên tiếp` : 'Đã thả 1 lần'}
+                  {timeText ? ` · ${timeText}` : ''}
+                </Text>
+              </View>
+
+              {index === 0 && (
+                  <View style={[styles.newestPill, { backgroundColor: colors.primaryContainer }]}>
+                    <Text style={{ fontSize: 10, fontWeight: '700', color: colors.onPrimaryContainer }}>
+                      Mới nhất
+                    </Text>
+                  </View>
+              )}
+              <Text style={styles.runEmoji}>{item.emoji}</Text>
+            </View>
+        );
+      },
+      [colors, resolveActor],
   );
 
   const header = (
-    <View>
-      <View style={styles.headerRow}>
-        {shown ? <Image source={{ uri: shown.uri }} style={styles.thumb} /> : null}
-        <View style={{ flex: 1 }}>
-          <Text style={[styles.title, { color: colors.textPrimary }]} numberOfLines={1}>
-            Cảm xúc trên ảnh của {shown?.senderName}
-          </Text>
-          <Text style={{ fontSize: 12, color: colors.textSecondary, marginTop: 2 }}>
-            {total} lượt thả
-          </Text>
-        </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Đóng chi tiết cảm xúc"
-          onPress={onClose}
-          style={styles.closeBtn}
-        >
-          <Text style={{ fontSize: 14, fontWeight: '700', color: colors.primary }}>Đóng</Text>
-        </Pressable>
-      </View>
-
-      {summary.map((item) => {
-        const ratio = item.count / maxCount;
-        return (
-          <View key={item.emoji} style={styles.breakRow}>
-            <Text style={styles.breakEmoji}>{item.emoji}</Text>
-            <View style={{ flex: 1 }}>
-              <View style={styles.breakTextRow}>
-                <Text style={{ fontSize: 13, fontWeight: '600', color: colors.textPrimary }}>
-                  {getReactionLabel(item.emoji)}
-                </Text>
-                <Text style={{ fontSize: 13, fontWeight: '800', color: colors.textPrimary }}>
-                  {item.count}
-                </Text>
-              </View>
-              <View style={[styles.barTrack, { backgroundColor: colors.surfaceVariant }]}>
-                <View
-                  style={[
-                    styles.barFill,
-                    {
-                      width: `${Math.max(6, Math.round(ratio * 100))}%`,
-                      backgroundColor: colors.primary,
-                    },
-                  ]}
-                />
-              </View>
-            </View>
+      <View>
+        <View style={styles.headerRow}>
+          {shown ? <Image source={{ uri: shown.uri }} style={styles.thumb} /> : null}
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.title, { color: colors.textPrimary }]} numberOfLines={1}>
+              Cảm xúc trên ảnh của {shown?.senderName}
+            </Text>
+            <Text style={{ fontSize: 12, color: colors.textSecondary, marginTop: 2 }}>
+              {total} lượt thả
+            </Text>
           </View>
-        );
-      })}
+          <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Đóng chi tiết cảm xúc"
+              onPress={onClose}
+              style={styles.closeBtn}
+          >
+            <Text style={{ fontSize: 14, fontWeight: '700', color: colors.primary }}>Đóng</Text>
+          </Pressable>
+        </View>
 
-      <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>Gần đây nhất</Text>
-    </View>
+        {summary.map((item) => {
+          const ratio = item.count / maxCount;
+          const cleanViewer = viewerId ? String(viewerId).trim() : '';
+          const myCount = cleanViewer ? item.byUser[cleanViewer] || 0 : 0;
+          const partnerCount = Object.entries(item.byUser).reduce(
+              (acc, [uid, c]) => (uid !== cleanViewer && uid !== '__unknown__' ? acc + c : acc),
+              0,
+          );
+          const actorParts: string[] = [];
+          if (myCount > 0) actorParts.push(`${myProfile.nickname}: ${myCount}`);
+          if (partnerCount > 0) actorParts.push(`${partnerProfile.nickname}: ${partnerCount}`);
+
+          return (
+              <View key={item.emoji} style={styles.breakRow}>
+                <Text style={styles.breakEmoji}>{item.emoji}</Text>
+                <View style={{ flex: 1 }}>
+                  <View style={styles.breakTextRow}>
+                    <Text style={{ fontSize: 13, fontWeight: '600', color: colors.textPrimary }}>
+                      {getReactionLabel(item.emoji)}
+                      {actorParts.length > 0 ? (
+                          <Text style={{ fontSize: 11, fontWeight: '500', color: colors.textSecondary }}>
+                            {` (${actorParts.join(' · ')})`}
+                          </Text>
+                      ) : null}
+                    </Text>
+                    <Text style={{ fontSize: 13, fontWeight: '800', color: colors.textPrimary }}>
+                      {item.count}
+                    </Text>
+                  </View>
+                  <View style={[styles.barTrack, { backgroundColor: colors.surfaceVariant }]}>
+                    <View
+                        style={[
+                          styles.barFill,
+                          {
+                            width: `${Math.max(6, Math.round(ratio * 100))}%`,
+                            backgroundColor: colors.primary,
+                          },
+                        ]}
+                    />
+                  </View>
+                </View>
+              </View>
+          );
+        })}
+
+        <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>Ai đã thả cảm xúc</Text>
+      </View>
   );
 
   return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="slide"
-      statusBarTranslucent
-      onRequestClose={onClose}
-    >
-      <View
-        style={[
-          styles.root,
-          isLargeScreen && { justifyContent: 'center', padding: 16 },
-        ]}
+      <Modal
+          visible={visible}
+          transparent
+          animationType="slide"
+          statusBarTranslucent
+          onRequestClose={onClose}
       >
-        <Pressable
-          accessibilityLabel="Đóng chi tiết cảm xúc"
-          style={[StyleSheet.absoluteFill, { backgroundColor: colors.backdrop }]}
-          onPress={onClose}
-        />
-        <View
-          style={[
-            styles.sheet,
-            {
-              backgroundColor: colors.surface,
-              maxHeight: Math.round(screenHeight * 0.82),
-              paddingBottom: isLargeScreen ? 16 : Math.max(insets.bottom, 12),
-              borderBottomLeftRadius: isLargeScreen ? 22 : 0,
-              borderBottomRightRadius: isLargeScreen ? 22 : 0,
-            },
-          ]}
-        >
-          <View style={[styles.grabber, { backgroundColor: colors.borderSubtle }]} />
-          <FlatList
-            data={runs}
-            keyExtractor={keyExtractor}
-            renderItem={renderRun}
-            ListHeaderComponent={header}
-            showsVerticalScrollIndicator={false}
-            initialNumToRender={10}
-            maxToRenderPerBatch={10}
-            windowSize={7}
-            style={styles.list}
+        <View style={[styles.root, isLargeScreen && { justifyContent: 'center', padding: 16 }]}>
+          <Pressable
+              accessibilityLabel="Đóng chi tiết cảm xúc"
+              style={[StyleSheet.absoluteFill, { backgroundColor: colors.backdrop }]}
+              onPress={onClose}
           />
-
-          {canDelete ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Xóa ảnh này"
-              accessibilityState={{ disabled: isDeleting, busy: isDeleting }}
-              disabled={isDeleting}
-              onPress={handleDelete}
-              style={({ pressed }) => [
-                styles.deleteBtn,
-                { borderColor: DANGER },
-                (pressed || isDeleting) && styles.deleteBtnPressed,
+          <View
+              style={[
+                styles.sheet,
+                {
+                  backgroundColor: colors.surface,
+                  maxHeight: Math.round(screenHeight * 0.82),
+                  paddingBottom: isLargeScreen ? 16 : Math.max(insets.bottom, 12),
+                  borderBottomLeftRadius: isLargeScreen ? 22 : 0,
+                  borderBottomRightRadius: isLargeScreen ? 22 : 0,
+                },
               ]}
-            >
-              {isDeleting ? (
-                <ActivityIndicator size="small" color={DANGER} />
-              ) : (
-                <Text style={[styles.deleteText, { color: DANGER }]}>Xóa ảnh này</Text>
-              )}
-            </Pressable>
-          ) : null}
+          >
+            <View style={[styles.grabber, { backgroundColor: colors.borderSubtle }]} />
+            <FlatList
+                data={runs}
+                keyExtractor={keyExtractor}
+                renderItem={renderRun}
+                ListHeaderComponent={header}
+                showsVerticalScrollIndicator={false}
+                initialNumToRender={10}
+                maxToRenderPerBatch={10}
+                windowSize={7}
+                style={styles.list}
+            />
+
+            {canDelete ? (
+                <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Xóa ảnh này"
+                    accessibilityState={{ disabled: isDeleting, busy: isDeleting }}
+                    disabled={isDeleting}
+                    onPress={handleDelete}
+                    style={({ pressed }) => [
+                      styles.deleteBtn,
+                      { borderColor: DANGER },
+                      (pressed || isDeleting) && styles.deleteBtnPressed,
+                    ]}
+                >
+                  {isDeleting ? (
+                      <ActivityIndicator size="small" color={DANGER} />
+                  ) : (
+                      <Text style={[styles.deleteText, { color: DANGER }]}>Xóa ảnh này</Text>
+                  )}
+                </Pressable>
+            ) : null}
+          </View>
         </View>
-      </View>
-    </Modal>
+      </Modal>
   );
 };
 
@@ -306,6 +375,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 5,
+    gap: 8,
   },
   barTrack: { height: 6, borderRadius: 3, overflow: 'hidden' },
   barFill: { height: '100%', borderRadius: 3 },
@@ -318,11 +388,25 @@ const styles = StyleSheet.create({
   runRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    minHeight: 44,
+    gap: 10,
+    minHeight: 52,
+    paddingVertical: 6,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  runEmoji: { fontSize: 20, width: 32, textAlign: 'center' },
+  runAvatar: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    justifyContent: 'center',
+    alignItems: 'center',
+    overflow: 'hidden',
+  },
+  runAvatarImg: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+  },
+  runEmoji: { fontSize: 22, width: 30, textAlign: 'center' },
   newestPill: {
     paddingHorizontal: 8,
     paddingVertical: 3,
