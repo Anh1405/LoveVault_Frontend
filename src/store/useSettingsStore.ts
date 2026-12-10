@@ -13,14 +13,11 @@ export interface PersonProfile {
   userId?: string | null;
   nickname: string;
   avatarUri: string | null;
-  // Thời điểm avatar được ĐỔI lần cuối. Avatar có "cổng" timestamp riêng, độc lập với updatedAt của cả hồ sơ,
-  // để việc sửa biệt danh/ngày sinh không kéo avatar cũ đè lên avatar mới.
   avatarUpdatedAt?: string | null;
   birthDate: string | null;
   moodEmoji: string;
   customStatusText: string;
   lastActiveAt: string;
-  // Thời điểm hồ sơ này được CHỈNH SỬA lần cuối (dùng để quyết định bản nào mới hơn khi gộp Server/Local)
   updatedAt?: string | null;
 }
 
@@ -107,7 +104,6 @@ interface SyncIdentityPayload {
 interface SettingsState {
   activeUserId: string | null;
   activeCoupleId: string | null;
-  // ID THẬT của người kia (không bao giờ là key tạm partner_in_ / local_)
   activePartnerId: string | null;
   membersById: Record<string, PersonProfile>;
   themePreset: ThemePreset;
@@ -117,6 +113,7 @@ interface SettingsState {
   enableHeroParticles: boolean;
   systemReduceMotion: boolean;
   heroWallpaperUri: string | null;
+  heroWallpaperUpdatedAt: string | null;
   appPinCode: string | null;
   isAppLocked: boolean;
   geminiApiKey: string;
@@ -149,17 +146,17 @@ interface SettingsState {
   updateProfiles: (myPatch?: Partial<PersonProfile>, partnerPatch?: Partial<PersonProfile>) => Promise<void>;
   updateMyPrivateNote: (patch: Partial<PersonalPrivateNote>) => Promise<void>;
   addLoveCoupon: (
-    title: string,
-    desc: string,
-    icon?: string,
-    targetOwner?: 'ME' | 'PARTNER',
+      title: string,
+      desc: string,
+      icon?: string,
+      targetOwner?: 'ME' | 'PARTNER',
   ) => Promise<void>;
   updateLoveCoupon: (
-    id: string,
-    title: string,
-    desc: string,
-    icon?: string,
-    targetOwner?: 'ME' | 'PARTNER',
+      id: string,
+      title: string,
+      desc: string,
+      icon?: string,
+      targetOwner?: 'ME' | 'PARTNER',
   ) => Promise<void>;
   requestUseLoveCoupon: (id: string) => Promise<{ ok: boolean; reason?: string }>;
   respondLoveCouponRequest: (id: string, approve: boolean) => Promise<{ ok: boolean; reason?: string }>;
@@ -174,21 +171,17 @@ interface SettingsState {
   recordMomoContribution: (contributorName: string, amount: number, goalTitle: string) => Promise<void>;
 }
 
-// Khóa lưu trữ tách riêng theo từng coupleId VÀ từng userId để không bao giờ trộn góc nhìn myProfile/partnerProfile
 const getSharedRoomStorageKey = (coupleId?: string | null, userId?: string | null) =>
-  `lovevault_room_shared_v7_${coupleId || 'no_couple'}_${userId || 'guest'}`;
+    `lovevault_room_shared_v7_${coupleId || 'no_couple'}_${userId || 'guest'}`;
 
-// Khóa cache phiên bản v6 cũ (chỉ để đọc dự phòng, không còn ghi vào)
 const getLegacyV6RoomStorageKey = (coupleId?: string | null) =>
-  `lovevault_room_shared_v6_${coupleId || 'no_couple'}`;
+    `lovevault_room_shared_v6_${coupleId || 'no_couple'}`;
 
 const getUserPrivateStorageKey = (userId?: string | null) =>
-  `lovevault_user_private_v7_${userId || 'guest'}`;
+    `lovevault_user_private_v7_${userId || 'guest'}`;
 
-// Key tạm dùng khi chưa biết ID thật của người kia. Key này mang nghĩa "người kia" theo góc nhìn
-// của từng máy nên TUYỆT ĐỐI không được đẩy lên Server hay nhận từ Server.
 const isPlaceholderUid = (k?: string | null): boolean =>
-  typeof k === 'string' && (k.startsWith('partner_in_') || k.startsWith('local_'));
+    typeof k === 'string' && (k.startsWith('partner_in_') || k.startsWith('local_'));
 
 const parseTs = (v?: string | null): number => {
   if (!v) return 0;
@@ -196,17 +189,16 @@ const parseTs = (v?: string | null): number => {
   return Number.isNaN(t) ? 0 : t;
 };
 
-// Đếm số lần lưu đang chạy dở, lúc đó không kéo dữ liệu từ server để tránh đè lên thay đổi vừa nhập
+// Theo dõi các thao tác ghi đang chạy để vòng pull nền không bao giờ ghi đè cài đặt vừa bấm
 let pendingLocalWrites = 0;
+let localWriteVersion = 0;
 
-// Chấp nhận cả URL http(s) VÀ chuỗi ảnh Base64 (data:image/...) để đồng bộ xuyên suốt giữa các thiết bị
 const isSyncableMediaUri = (uri?: string | null): uri is string =>
-  typeof uri === 'string' && (/^https?:\/\//i.test(uri) || /^data:image\//i.test(uri));
+    typeof uri === 'string' && (/^https?:\/\//i.test(uri) || /^data:image\//i.test(uri));
 
 const isCloudHttpUrl = (uri?: string | null): uri is string =>
-  typeof uri === 'string' && /^https?:\/\//i.test(uri);
+    typeof uri === 'string' && /^https?:\/\//i.test(uri);
 
-// Loại bỏ các đường dẫn rỗng hoặc link blob: đã chết trên trình duyệt gây hiện tượng avatar trắng xóa
 const cleanAvatarUri = (uri?: string | null): string | null => {
   if (!uri || typeof uri !== 'string') return null;
   const trimmed = uri.trim();
@@ -215,20 +207,51 @@ const cleanAvatarUri = (uri?: string | null): string | null => {
   return trimmed;
 };
 
-// Làm sạch dữ liệu kéo từ server:
-// 1. Giữ lại link http(s) và data:image/... (Base64)
-// 2. XÓA BỎ myProfile và partnerProfile cấp cao nhất từ server (vì góc nhìn trên server có thể là của máy đối phương!)
-//    Chỉ sử dụng bảng ánh xạ `membersById` / `profiles` theo đúng userId thực tế của từng người.
-// 3. BỎ các key tạm partner_in_ / local_ (dữ liệu rác do phiên bản cũ đã đẩy lên server)
+// Tải ảnh đại diện trực tiếp lên S3 qua presigned-url (KHÔNG gửi caption='Hero Wallpaper'
+// nên không bao giờ làm backend xóa mất ảnh nền phòng hay ảnh đại diện của người kia).
+async function uploadAvatarDirectlyToCloud(localUri: string): Promise<string | null> {
+  try {
+    const response = await fetch(localUri);
+    const blob = await response.blob();
+    const contentType = blob.type || 'image/jpeg';
+    const ext = contentType.includes('png')
+        ? 'png'
+        : contentType.includes('webp')
+            ? 'webp'
+            : 'jpg';
+
+    const presignRes = await api.post('/api/v1/media/presigned-url', {
+      filename: `avatar_${Date.now()}.${ext}`,
+      contentType,
+    });
+
+    const uploadUrl: string | undefined = presignRes.data?.uploadUrl;
+    const publicUrl: string | undefined =
+        presignRes.data?.publicUrl || presignRes.data?.remoteUrl;
+    if (!uploadUrl || !publicUrl) return null;
+
+    const putRes = await fetch(uploadUrl, {
+      method: 'PUT',
+      headers: { 'Content-Type': contentType },
+      body: blob,
+    });
+    if (!putRes.ok) return null;
+
+    return publicUrl;
+  } catch {
+    return null;
+  }
+}
+
 function sanitizeRemoteRoomPayload(remote: any) {
   if (!remote || typeof remote !== 'object') return {};
   const next = { ...remote };
 
-  // Tuyệt đối không dùng myProfile / partnerProfile tương đối từ payload chung của phòng
   delete next.myProfile;
   delete next.partnerProfile;
 
-  if (!isSyncableMediaUri(next.heroWallpaperUri)) {
+  // Giữ lại giá trị null tường minh (khi một bên bấm "Xóa ảnh nền chung"), chỉ bỏ link hỏng/local
+  if (next.heroWallpaperUri !== null && !isSyncableMediaUri(next.heroWallpaperUri)) {
     delete next.heroWallpaperUri;
   }
 
@@ -240,8 +263,8 @@ function sanitizeRemoteRoomPayload(remote: any) {
       if (prof && typeof prof === 'object') {
         const { avatarUri, avatarUpdatedAt, ...rest } = prof as any;
         cleanMembers[uid] = isSyncableMediaUri(avatarUri)
-          ? { ...rest, avatarUri, avatarUpdatedAt: avatarUpdatedAt ?? null, userId: uid }
-          : { ...rest, userId: uid };
+            ? { ...rest, avatarUri, avatarUpdatedAt: avatarUpdatedAt ?? null, userId: uid }
+            : { ...rest, userId: uid };
       }
     }
     next.membersById = cleanMembers;
@@ -355,16 +378,10 @@ const DEFAULT_SOCIAL_PREFS: SocialMessengerPrefs = {
   heartTapHaptics: true,
 };
 
-// Hàm gộp 2 hồ sơ của CÙNG MỘT NGƯỜI an toàn.
-// - Mặc định ưu tiên incoming (từ Server/Update), fallback chỉ dùng khi incoming bị null/rỗng.
-// - NHƯNG nếu fallback (bản local) có `updatedAt` MỚI HƠN incoming thì bản local thắng,
-//   để thay đổi vừa nhập không bị dữ liệu cũ từ server đè lại.
-// - RIÊNG AVATAR: chọn theo `avatarUpdatedAt` mới nhất trong (incoming, base, fallback),
-//   không phụ thuộc updatedAt của cả hồ sơ. Nếu hòa hoặc thiếu timestamp thì giữ thứ tự ưu tiên cũ.
 function mergeProfilePreservingData(
-  base: PersonProfile,
-  incoming?: Partial<PersonProfile> | null,
-  fallback?: Partial<PersonProfile> | null,
+    base: PersonProfile,
+    incoming?: Partial<PersonProfile> | null,
+    fallback?: Partial<PersonProfile> | null,
 ): PersonProfile {
   let inc: Partial<PersonProfile> = incoming || {};
   let fb: Partial<PersonProfile> = fallback || {};
@@ -379,17 +396,16 @@ function mergeProfilePreservingData(
   const baseNick = base.nickname?.trim();
   const fbNick = fb.nickname?.trim();
   const isGenericNick = (n?: string) =>
-    !n || n === 'Bạn' || n === 'Người ấy' || n === 'Bạn Đời' || n === 'User';
+      !n || n === 'Bạn' || n === 'Người ấy' || n === 'Bạn Đời' || n === 'User';
 
   const finalNickname = !isGenericNick(incomingNick)
-    ? incomingNick!
-    : !isGenericNick(baseNick)
-      ? baseNick!
-      : !isGenericNick(fbNick)
-        ? fbNick!
-        : incomingNick || baseNick || fbNick || base.nickname;
+      ? incomingNick!
+      : !isGenericNick(baseNick)
+          ? baseNick!
+          : !isGenericNick(fbNick)
+              ? fbNick!
+              : incomingNick || baseNick || fbNick || base.nickname;
 
-  // Chọn avatar theo avatarUpdatedAt mới nhất (chỉ xét ứng viên có avatar hợp lệ)
   let bestAvatar: { uri: string; ts: number; at: string | null } | null = null;
   for (const p of [inc, base, fb]) {
     const uri = cleanAvatarUri(p?.avatarUri);
@@ -410,39 +426,35 @@ function mergeProfilePreservingData(
     avatarUpdatedAt: bestAvatar ? bestAvatar.at : null,
     moodEmoji: inc.moodEmoji || base.moodEmoji || fb.moodEmoji || '😊',
     customStatusText:
-      inc.customStatusText || base.customStatusText || fb.customStatusText || 'Trực tuyến',
+        inc.customStatusText || base.customStatusText || fb.customStatusText || 'Trực tuyến',
     lastActiveAt: inc.lastActiveAt || base.lastActiveAt || fb.lastActiveAt || 'Đang hoạt động',
     updatedAt: inc.updatedAt || fb.updatedAt || base.updatedAt || null,
   };
 }
 
-// Chỉ ghép fallback nếu fallback đó thực sự thuộc về cùng một userId (hoặc chưa gắn userId)
-// Ngăn chặn triệt để lỗi lấy nhầm hồ sơ của người này đắp sang cho người kia khi đổi tài khoản!
 function safeFallbackForUser(
-  candidate: Partial<PersonProfile> | null | undefined,
-  expectedUserId: string | null | undefined,
-  currentViewerUserId?: string | null,
+    candidate: Partial<PersonProfile> | null | undefined,
+    expectedUserId: string | null | undefined,
+    currentViewerUserId?: string | null,
 ): Partial<PersonProfile> | undefined {
   if (!candidate) return undefined;
 
-  // Nếu đang tìm fallback cho Partner (expectedUserId khác currentViewerUserId)
-  // thì TUYỆT ĐỐI không được nhận candidate có userId của currentViewerUserId!
   if (
-    currentViewerUserId &&
-    expectedUserId &&
-    String(expectedUserId) !== String(currentViewerUserId) &&
-    candidate.userId &&
-    String(candidate.userId) === String(currentViewerUserId)
+      currentViewerUserId &&
+      expectedUserId &&
+      String(expectedUserId) !== String(currentViewerUserId) &&
+      candidate.userId &&
+      String(candidate.userId) === String(currentViewerUserId)
   ) {
     return undefined;
   }
 
   if (
-    candidate.userId &&
-    expectedUserId &&
-    !isPlaceholderUid(candidate.userId) &&
-    !isPlaceholderUid(expectedUserId) &&
-    String(candidate.userId) !== String(expectedUserId)
+      candidate.userId &&
+      expectedUserId &&
+      !isPlaceholderUid(candidate.userId) &&
+      !isPlaceholderUid(expectedUserId) &&
+      String(candidate.userId) !== String(expectedUserId)
   ) {
     return undefined;
   }
@@ -450,10 +462,10 @@ function safeFallbackForUser(
 }
 
 function resolveProfilesForViewer(
-  membersById: Record<string, PersonProfile>,
-  currentUserId: string | null,
-  fallbackMy?: PersonProfile,
-  fallbackPartner?: PersonProfile,
+    membersById: Record<string, PersonProfile>,
+    currentUserId: string | null,
+    fallbackMy?: PersonProfile,
+    fallbackPartner?: PersonProfile,
 ): { myProfile: PersonProfile; partnerProfile: PersonProfile } {
   const allEntries = Object.entries(membersById || {});
 
@@ -472,42 +484,41 @@ function resolveProfilesForViewer(
     userId: currentUserId,
   };
 
-  // Chỉ lấy các entry KHÁC currentUserId và có internal userId cũng KHÁC currentUserId
   const partnerEntries = allEntries.filter(
-    ([uid, prof]) =>
-      String(uid) !== String(currentUserId) &&
-      (!prof?.userId || String(prof.userId) !== String(currentUserId)),
+      ([uid, prof]) =>
+          String(uid) !== String(currentUserId) &&
+          (!prof?.userId || String(prof.userId) !== String(currentUserId)),
   );
 
   const realPartnerPair = partnerEntries.find(([uid]) => !isPlaceholderUid(uid));
   const primaryPartnerPair = realPartnerPair || partnerEntries[0];
 
   const resolvedPartnerId = primaryPartnerPair
-    ? primaryPartnerPair[0]
-    : fallbackPartner?.userId && String(fallbackPartner.userId) !== String(currentUserId)
-      ? fallbackPartner.userId
-      : null;
+      ? primaryPartnerPair[0]
+      : fallbackPartner?.userId && String(fallbackPartner.userId) !== String(currentUserId)
+          ? fallbackPartner.userId
+          : null;
 
   const validFallbackPartner = safeFallbackForUser(
-    fallbackPartner,
-    resolvedPartnerId,
-    currentUserId,
+      fallbackPartner,
+      resolvedPartnerId,
+      currentUserId,
   );
 
   let aggregatedPartner: Partial<PersonProfile> = { ...(validFallbackPartner || {}) };
   for (const [, prof] of partnerEntries) {
     aggregatedPartner = mergeProfilePreservingData(
-      DEFAULT_PARTNER_PROFILE,
-      prof,
-      aggregatedPartner,
+        DEFAULT_PARTNER_PROFILE,
+        prof,
+        aggregatedPartner,
     );
   }
 
   const resolvedPartner: PersonProfile = {
     ...mergeProfilePreservingData(
-      DEFAULT_PARTNER_PROFILE,
-      primaryPartnerPair ? primaryPartnerPair[1] : undefined,
-      aggregatedPartner,
+        DEFAULT_PARTNER_PROFILE,
+        primaryPartnerPair ? primaryPartnerPair[1] : undefined,
+        aggregatedPartner,
     ),
     userId: resolvedPartnerId,
   };
@@ -516,29 +527,29 @@ function resolveProfilesForViewer(
 }
 
 function normalizeCouponsForRoom(
-  rawCoupons: any[],
-  myUserId: string | null,
-  partnerUserId: string | null,
+    rawCoupons: any[],
+    myUserId: string | null,
+    partnerUserId: string | null,
 ): LoveCouponItem[] {
   const list = Array.isArray(rawCoupons) && rawCoupons.length > 0 ? rawCoupons : DEFAULT_COUPONS;
   const sortedUserIds = [myUserId, partnerUserId]
-    .filter((id): id is string => Boolean(id && !isPlaceholderUid(id)))
-    .map(String)
-    .sort();
+      .filter((id): id is string => Boolean(id && !isPlaceholderUid(id)))
+      .map(String)
+      .sort();
   const user1Id = sortedUserIds[0] || myUserId || null;
   const user2Id = sortedUserIds[1] || partnerUserId || null;
 
   return list.map((cp, index) => {
     const status: CouponApprovalStatus =
-      cp.status === 'PENDING_APPROVAL' || cp.status === 'USED' || cp.status === 'AVAILABLE'
-        ? cp.status
-        : cp.used
-          ? 'USED'
-          : 'AVAILABLE';
+        cp.status === 'PENDING_APPROVAL' || cp.status === 'USED' || cp.status === 'AVAILABLE'
+            ? cp.status
+            : cp.used
+                ? 'USED'
+                : 'AVAILABLE';
 
     let ownerUserId = cp.ownerUserId || null;
     const slot: 'USER_1' | 'USER_2' =
-      cp.ownerSlot || (index % 2 === 0 ? 'USER_1' : 'USER_2');
+        cp.ownerSlot || (index % 2 === 0 ? 'USER_1' : 'USER_2');
 
     if (!ownerUserId || isPlaceholderUid(ownerUserId)) {
       ownerUserId = slot === 'USER_1' ? user1Id : user2Id;
@@ -556,11 +567,20 @@ function normalizeCouponsForRoom(
 }
 
 export const useSettingsStore = create<SettingsState>((set, get) => {
+  const runSharedWrite = async (task: () => Promise<void>) => {
+    pendingLocalWrites += 1;
+    localWriteVersion += 1;
+    try {
+      await task();
+    } finally {
+      pendingLocalWrites = Math.max(0, pendingLocalWrites - 1);
+    }
+  };
+
   const persistSharedRoomState = async (syncServer = true) => {
     const s = get();
     const roomKey = getSharedRoomStorageKey(s.activeCoupleId, s.activeUserId);
 
-    // Đảm bảo membersById luôn chứa hồ sơ mới nhất của cả 2 người theo đúng userId trước khi lưu
     const cleanMembersById: Record<string, PersonProfile> = { ...s.membersById };
     if (s.activeUserId) {
       cleanMembersById[s.activeUserId] = {
@@ -569,11 +589,11 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
       };
     }
     const partnerUid =
-      s.activePartnerId && String(s.activePartnerId) !== String(s.activeUserId)
-        ? s.activePartnerId
-        : s.partnerProfile.userId && String(s.partnerProfile.userId) !== String(s.activeUserId)
-          ? s.partnerProfile.userId
-          : Object.keys(cleanMembersById).find((k) => String(k) !== String(s.activeUserId));
+        s.activePartnerId && String(s.activePartnerId) !== String(s.activeUserId)
+            ? s.activePartnerId
+            : s.partnerProfile.userId && String(s.partnerProfile.userId) !== String(s.activeUserId)
+                ? s.partnerProfile.userId
+                : Object.keys(cleanMembersById).find((k) => String(k) !== String(s.activeUserId));
     if (partnerUid) {
       cleanMembersById[partnerUid] = {
         ...s.partnerProfile,
@@ -581,7 +601,6 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
       };
     }
 
-    // Dữ liệu lưu ở máy cục bộ (đã tách theo roomKey riêng của từng userId)
     const localPayload = {
       coupleId: s.activeCoupleId,
       viewerUserId: s.activeUserId,
@@ -595,6 +614,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
       countFromOne: s.countFromOne,
       enableHeroParticles: s.enableHeroParticles,
       heroWallpaperUri: s.heroWallpaperUri,
+      heroWallpaperUpdatedAt: s.heroWallpaperUpdatedAt,
       socialPrefs: s.socialPrefs,
       loveCoupons: s.loveCoupons,
       streakDays: s.streakDays,
@@ -605,19 +625,21 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
     };
     await storage.setItem(roomKey, JSON.stringify(localPayload));
 
-    // Khi đẩy lên Server:
-    // - CHỈ đẩy `membersById` / `profiles` theo ID THẬT của từng người
-    // - KHÔNG đẩy key tạm (partner_in_ / local_) vì nó mang nghĩa "người kia" theo góc nhìn từng máy
-    // - KHÔNG đẩy `myProfile` / `partnerProfile` để máy người kia kéo về không bị ngược vai
     if (syncServer && s.activeCoupleId) {
       const serverMembers: Record<string, PersonProfile> = {};
       for (const [uid, prof] of Object.entries(cleanMembersById)) {
         if (!isPlaceholderUid(uid)) serverMembers[uid] = prof;
       }
 
-      const { myProfile: _omitMy, partnerProfile: _omitPartner, ...serverSafePayload } = localPayload;
-      api
-        .patch('/api/v1/couples/shared-settings', {
+      const {
+        myProfile: _omitMy,
+        partnerProfile: _omitPartner,
+        colorMode: _omitColorMode,
+        ...serverSafePayload
+      } = localPayload;
+
+      try {
+        await api.patch('/api/v1/couples/shared-settings', {
           coupleId: s.activeCoupleId,
           ...serverSafePayload,
           membersById: serverMembers,
@@ -627,14 +649,13 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
             membersById: serverMembers,
             profiles: serverMembers,
           },
-        })
-        .catch((err) => {
-          // Không nuốt lỗi im lặng nữa: 413 (body quá lớn), 401, mất mạng... đều hiện ở đây
-          console.warn(
+        });
+      } catch (err: any) {
+        console.warn(
             '[settings] Đồng bộ shared-settings thất bại:',
             err?.response?.status || err?.message || err,
-          );
-        });
+        );
+      }
     }
   };
 
@@ -644,6 +665,8 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
     const privatePayload = {
       userId: s.activeUserId,
       appPinCode: s.appPinCode,
+      colorMode: s.colorMode,
+      heartTapHaptics: s.socialPrefs.heartTapHaptics,
       geminiApiKey: s.geminiApiKey,
       notificationPrefs: s.notificationPrefs,
       myPrivateNote: s.myPrivateNote,
@@ -663,32 +686,12 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
     enableHeroParticles: true,
     systemReduceMotion: false,
     heroWallpaperUri: null,
+    heroWallpaperUpdatedAt: null,
     appPinCode: null,
     isAppLocked: false,
     geminiApiKey: '',
-    notificationPrefs: {
-      masterEnabled: true,
-      enableAnniversary: true,
-      enableBirthday: true,
-      enableGoals: true,
-      enableLocket: true,
-      enableAiFunnyTone: true,
-      soundAndVibration: true,
-      quietHoursStart: '22:30',
-      quietHoursEnd: '07:00',
-      hideLockScreenContent: false,
-    },
-    socialPrefs: {
-      activeStatusOnline: true,
-      readReceipts: true,
-      typingIndicator: true,
-      autoPlayVideos: true,
-      hdMediaUpload: true,
-      quickReactionEmoji: '❤️',
-      heartBoxSkin: '❤️',
-      heartAnimationStyle: 'FLOAT_UP',
-      heartTapHaptics: true,
-    },
+    notificationPrefs: { ...DEFAULT_NOTIFICATION_PREFS },
+    socialPrefs: { ...DEFAULT_SOCIAL_PREFS },
     myProfile: { ...DEFAULT_MY_PROFILE },
     partnerProfile: { ...DEFAULT_PARTNER_PROFILE },
     myPrivateNote: { ...DEFAULT_PRIVATE_NOTE },
@@ -696,14 +699,15 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
     streakDays: 1,
     heartTapTotal: 0,
     lastMissYouSentAt: null,
-    momoFund: DEFAULT_MOMO_FUND,
+    momoFund: { ...DEFAULT_MOMO_FUND },
 
     hydrateSettings: async (explicitUserId?: string | null, explicitCoupleId?: string | null) => {
       try {
         const reduceMotion = await AccessibilityInfo.isReduceMotionEnabled();
-        let targetUserId = explicitUserId !== undefined ? explicitUserId : get().activeUserId;
+        const prevUserId = get().activeUserId;
+        let targetUserId = explicitUserId !== undefined ? explicitUserId : prevUserId;
         let targetCoupleId =
-          explicitCoupleId !== undefined ? explicitCoupleId : get().activeCoupleId;
+            explicitCoupleId !== undefined ? explicitCoupleId : get().activeCoupleId;
 
         const needUserFallback = explicitUserId === undefined && !targetUserId;
         const needCoupleFallback = explicitCoupleId === undefined && !targetCoupleId;
@@ -714,15 +718,15 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
             storage.getItem('couple_id'),
           ]);
           const cleanSavedCoupleId =
-            savedCoupleId && savedCoupleId !== 'paired_active' ? savedCoupleId : null;
+              savedCoupleId && savedCoupleId !== 'paired_active' ? savedCoupleId : null;
           if (savedUserRaw) {
             const parsedUser = JSON.parse(savedUserRaw);
             if (needUserFallback) targetUserId = parsedUser?.id || null;
             if (needCoupleFallback) {
               const userCoupleId =
-                parsedUser?.coupleId && parsedUser.coupleId !== 'paired_active'
-                  ? parsedUser.coupleId
-                  : null;
+                  parsedUser?.coupleId && parsedUser.coupleId !== 'paired_active'
+                      ? parsedUser.coupleId
+                      : null;
               targetCoupleId = userCoupleId || cleanSavedCoupleId;
             }
           } else if (needCoupleFallback) {
@@ -741,10 +745,10 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
         ]);
 
         const parsedRoom = rawRoom
-          ? JSON.parse(rawRoom)
-          : rawLegacyV6Room
-            ? JSON.parse(rawLegacyV6Room)
-            : {};
+            ? JSON.parse(rawRoom)
+            : rawLegacyV6Room
+                ? JSON.parse(rawLegacyV6Room)
+                : {};
 
         const parsedPrivate = rawPrivate ? JSON.parse(rawPrivate) : {};
 
@@ -760,33 +764,32 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
           }
         }
 
-        // Chỉ khôi phục myProfile / partnerProfile từ cache nếu nó khớp đúng với viewerUserId hiện tại
         const isSameViewer =
-          !parsedRoom.viewerUserId ||
-          String(parsedRoom.viewerUserId) === String(targetUserId);
+            !parsedRoom.viewerUserId ||
+            String(parsedRoom.viewerUserId) === String(targetUserId);
 
         const cachedMy =
-          isSameViewer &&
-          parsedRoom.myProfile &&
-          (!parsedRoom.myProfile.userId ||
-            String(parsedRoom.myProfile.userId) === String(targetUserId))
-            ? parsedRoom.myProfile
-            : undefined;
+            isSameViewer &&
+            parsedRoom.myProfile &&
+            (!parsedRoom.myProfile.userId ||
+                String(parsedRoom.myProfile.userId) === String(targetUserId))
+                ? parsedRoom.myProfile
+                : undefined;
 
         const cachedPartner =
-          isSameViewer &&
-          parsedRoom.partnerProfile &&
-          (!parsedRoom.partnerProfile.userId ||
-            String(parsedRoom.partnerProfile.userId) !== String(targetUserId))
-            ? parsedRoom.partnerProfile
-            : undefined;
+            isSameViewer &&
+            parsedRoom.partnerProfile &&
+            (!parsedRoom.partnerProfile.userId ||
+                String(parsedRoom.partnerProfile.userId) !== String(targetUserId))
+                ? parsedRoom.partnerProfile
+                : undefined;
 
         if (targetUserId && cachedMy) {
           nextMembersById[targetUserId] = {
             ...mergeProfilePreservingData(
-              DEFAULT_MY_PROFILE,
-              nextMembersById[targetUserId],
-              cachedMy,
+                DEFAULT_MY_PROFILE,
+                nextMembersById[targetUserId],
+                cachedMy,
             ),
             userId: targetUserId,
           };
@@ -794,16 +797,16 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
 
         if (cachedPartner) {
           const existingPartnerKey =
-            cachedPartner.userId ||
-            Object.keys(nextMembersById).find((k) => String(k) !== String(targetUserId)) ||
-            `partner_in_${targetCoupleId || 'room'}`;
+              cachedPartner.userId ||
+              Object.keys(nextMembersById).find((k) => String(k) !== String(targetUserId)) ||
+              `partner_in_${targetCoupleId || 'room'}`;
 
           if (String(existingPartnerKey) !== String(targetUserId)) {
             nextMembersById[existingPartnerKey] = {
               ...mergeProfilePreservingData(
-                DEFAULT_PARTNER_PROFILE,
-                nextMembersById[existingPartnerKey],
-                cachedPartner,
+                  DEFAULT_PARTNER_PROFILE,
+                  nextMembersById[existingPartnerKey],
+                  cachedPartner,
               ),
               userId: existingPartnerKey,
             };
@@ -811,23 +814,24 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
         }
 
         const { myProfile, partnerProfile } = resolveProfilesForViewer(
-          nextMembersById,
-          targetUserId || null,
-          cachedMy,
-          cachedPartner,
+            nextMembersById,
+            targetUserId || null,
+            cachedMy,
+            cachedPartner,
         );
 
         const normalizedCoupons = normalizeCouponsForRoom(
-          parsedRoom.loveCoupons,
-          targetUserId || null,
-          partnerProfile.userId || null,
+            parsedRoom.loveCoupons,
+            targetUserId || null,
+            partnerProfile.userId || null,
         );
 
-        // Giữ lại ID thật của partner nếu đã biết, không ghi đè bằng key tạm
         const hydratedPartnerId =
-          partnerProfile.userId && !isPlaceholderUid(partnerProfile.userId)
-            ? String(partnerProfile.userId)
-            : get().activePartnerId;
+            partnerProfile.userId && !isPlaceholderUid(partnerProfile.userId)
+                ? String(partnerProfile.userId)
+                : get().activePartnerId;
+
+        const isNewOrSwitchedUser = !prevUserId || String(prevUserId) !== String(targetUserId);
 
         set((state) => ({
           ...state,
@@ -836,12 +840,20 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
           activePartnerId: hydratedPartnerId || null,
           membersById: nextMembersById,
           themePreset: parsedRoom.themePreset || 'ROSE',
-          colorMode: parsedRoom.colorMode || 'LIGHT',
+          colorMode: parsedPrivate.colorMode || parsedRoom.colorMode || 'LIGHT',
           counterStyle: parsedRoom.counterStyle || 'DAYS_ONLY',
           countFromOne: parsedRoom.countFromOne ?? true,
           enableHeroParticles: parsedRoom.enableHeroParticles ?? true,
           heroWallpaperUri: parsedRoom.heroWallpaperUri ?? null,
-          socialPrefs: { ...DEFAULT_SOCIAL_PREFS, ...(parsedRoom.socialPrefs || {}) },
+          heroWallpaperUpdatedAt: parsedRoom.heroWallpaperUpdatedAt ?? null,
+          socialPrefs: {
+            ...DEFAULT_SOCIAL_PREFS,
+            ...(parsedRoom.socialPrefs || {}),
+            heartTapHaptics:
+                typeof parsedPrivate.heartTapHaptics === 'boolean'
+                    ? parsedPrivate.heartTapHaptics
+                    : parsedRoom.socialPrefs?.heartTapHaptics ?? DEFAULT_SOCIAL_PREFS.heartTapHaptics,
+          },
           myProfile,
           partnerProfile,
           loveCoupons: normalizedCoupons,
@@ -852,11 +864,11 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
             ...DEFAULT_MOMO_FUND,
             ...(parsedRoom.momoFund || {}),
             quickAmounts: Array.isArray(parsedRoom.momoFund?.quickAmounts)
-              ? parsedRoom.momoFund.quickAmounts
-              : DEFAULT_MOMO_FUND.quickAmounts,
+                ? parsedRoom.momoFund.quickAmounts
+                : DEFAULT_MOMO_FUND.quickAmounts,
             contributions: Array.isArray(parsedRoom.momoFund?.contributions)
-              ? parsedRoom.momoFund.contributions
-              : [],
+                ? parsedRoom.momoFund.contributions
+                : [],
           },
           appPinCode: parsedPrivate.appPinCode ?? null,
           geminiApiKey: parsedPrivate.geminiApiKey || '',
@@ -869,7 +881,10 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
             ...(parsedPrivate.myPrivateNote || {}),
           },
           systemReduceMotion: Boolean(reduceMotion),
-          isAppLocked: Boolean(parsedPrivate.appPinCode),
+          // Chỉ khóa app khi mở mới hoặc đổi user, không tự khóa lại giữa chừng khi user đã mở khóa
+          isAppLocked: isNewOrSwitchedUser
+              ? Boolean(parsedPrivate.appPinCode)
+              : Boolean(parsedPrivate.appPinCode) && state.isAppLocked,
         }));
       } catch {
         // Giữ mặc định nếu lỗi parse
@@ -877,33 +892,32 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
     },
 
     syncIdentityFromAuth: async ({
-      userId,
-      coupleId,
-      myFullName,
-      myAvatarUrl,
-      partnerId,
-      partnerName,
-      partnerAvatarUrl,
-      sharedRoomPayload,
-    }) => {
+                                   userId,
+                                   coupleId,
+                                   myFullName,
+                                   myAvatarUrl,
+                                   partnerId,
+                                   partnerName,
+                                   partnerAvatarUrl,
+                                   sharedRoomPayload,
+                                 }) => {
       if (!userId) return;
 
       const currentState = get();
       const targetCoupleId: string | null =
-        coupleId !== undefined ? coupleId : currentState.activeCoupleId;
+          coupleId !== undefined ? coupleId : currentState.activeCoupleId;
 
       const isSwitchingUser =
-        Boolean(currentState.activeUserId) && String(currentState.activeUserId) !== String(userId);
+          Boolean(currentState.activeUserId) && String(currentState.activeUserId) !== String(userId);
 
       if (
-        currentState.activeUserId !== userId ||
-        currentState.activeCoupleId !== targetCoupleId
+          currentState.activeUserId !== userId ||
+          currentState.activeCoupleId !== targetCoupleId
       ) {
         await get().hydrateSettings(userId, targetCoupleId);
       }
 
       set((state) => {
-        // Nếu vừa đổi tài khoản trên cùng 1 máy, chỉ giữ các member có ID thật, loại bỏ key tạm cũ
         const mergedMembers: Record<string, PersonProfile> = {};
         for (const [k, v] of Object.entries(state.membersById)) {
           if (!isSwitchingUser || !isPlaceholderUid(k)) {
@@ -912,11 +926,9 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
         }
 
         const remoteMembers =
-          sharedRoomPayload?.membersById || sharedRoomPayload?.profiles || {};
+            sharedRoomPayload?.membersById || sharedRoomPayload?.profiles || {};
 
-        // 1. Gộp dữ liệu từ Server vào Local theo đúng từng `uid` độc lập
         for (const [uid, remoteProf] of Object.entries(remoteMembers)) {
-          // Bỏ qua key tạm do phiên bản cũ đã đẩy lên server (nguyên nhân gây lẫn avatar/ngày sinh)
           if (isPlaceholderUid(uid)) continue;
 
           if (remoteProf && typeof remoteProf === 'object') {
@@ -927,153 +939,191 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
 
             mergedMembers[uid] = {
               ...mergeProfilePreservingData(
-                isMe ? DEFAULT_MY_PROFILE : DEFAULT_PARTNER_PROFILE,
-                remoteProf as Partial<PersonProfile>,
-                mergeProfilePreservingData(
                   isMe ? DEFAULT_MY_PROFILE : DEFAULT_PARTNER_PROFILE,
-                  prevProf,
-                  validFallback,
-                ),
+                  remoteProf as Partial<PersonProfile>,
+                  mergeProfilePreservingData(
+                      isMe ? DEFAULT_MY_PROFILE : DEFAULT_PARTNER_PROFILE,
+                      prevProf,
+                      validFallback,
+                  ),
               ),
               userId: uid,
             };
           }
         }
 
-        // 2. Định vị chính xác ID của Partner (không bao giờ trùng với userId của mình)
         const realPartnerKey = Object.keys(mergedMembers).find(
-          (k) => String(k) !== String(userId) && !isPlaceholderUid(k),
+            (k) => String(k) !== String(userId) && !isPlaceholderUid(k),
         );
         const knownPartnerId =
-          state.activePartnerId && String(state.activePartnerId) !== String(userId)
-            ? state.activePartnerId
-            : null;
+            state.activePartnerId && String(state.activePartnerId) !== String(userId)
+                ? state.activePartnerId
+                : null;
         const finalPartnerKey =
-          (partnerId && String(partnerId) !== String(userId) ? partnerId : null) ||
-          knownPartnerId ||
-          realPartnerKey ||
-          `partner_in_${targetCoupleId || 'room'}`;
+            (partnerId && String(partnerId) !== String(userId) ? partnerId : null) ||
+            knownPartnerId ||
+            realPartnerKey ||
+            `partner_in_${targetCoupleId || 'room'}`;
 
-        // 3. Gom dữ liệu Partner từ các key tạm (chỉ lấy các entry khác userId của mình)
         let stashedPartnerData: Partial<PersonProfile> = {
           ...(safeFallbackForUser(state.partnerProfile, finalPartnerKey, userId) || {}),
         };
         Object.entries(mergedMembers).forEach(([k, prof]) => {
           if (String(k) !== String(userId)) {
             stashedPartnerData = mergeProfilePreservingData(
-              DEFAULT_PARTNER_PROFILE,
-              prof,
-              stashedPartnerData,
+                DEFAULT_PARTNER_PROFILE,
+                prof,
+                stashedPartnerData,
             );
           }
         });
 
-        // 4. Dọn dẹp các key tạm không khớp với finalPartnerKey
         Object.keys(mergedMembers).forEach((k) => {
           if (
-            String(k) !== String(userId) &&
-            String(k) !== String(finalPartnerKey) &&
-            (isPlaceholderUid(k) || Boolean(partnerId))
+              String(k) !== String(userId) &&
+              String(k) !== String(finalPartnerKey) &&
+              (isPlaceholderUid(k) || Boolean(partnerId))
           ) {
             delete mergedMembers[k];
           }
         });
 
-        // 5. Chuẩn hóa hồ sơ bản thân (chỉ dùng fallback nếu đúng là của userId này)
         const validMyStateFallback = safeFallbackForUser(state.myProfile, userId, userId);
         const existingMe = mergeProfilePreservingData(
-          DEFAULT_MY_PROFILE,
-          mergedMembers[userId],
-          validMyStateFallback,
+            DEFAULT_MY_PROFILE,
+            mergedMembers[userId],
+            validMyStateFallback,
         );
         const isGenericMyName =
-          !existingMe.nickname ||
-          existingMe.nickname === 'Bạn' ||
-          existingMe.nickname === 'User';
+            !existingMe.nickname ||
+            existingMe.nickname === 'Bạn' ||
+            existingMe.nickname === 'User';
 
         mergedMembers[userId] = {
           ...existingMe,
           userId,
           nickname:
-            isGenericMyName && myFullName ? myFullName.trim() : existingMe.nickname || 'Bạn',
+              isGenericMyName && myFullName ? myFullName.trim() : existingMe.nickname || 'Bạn',
           avatarUri:
-            cleanAvatarUri(existingMe.avatarUri) ||
-            cleanAvatarUri(validMyStateFallback?.avatarUri) ||
-            cleanAvatarUri(myAvatarUrl) ||
-            null,
+              cleanAvatarUri(existingMe.avatarUri) ||
+              cleanAvatarUri(validMyStateFallback?.avatarUri) ||
+              cleanAvatarUri(myAvatarUrl) ||
+              null,
           birthDate: existingMe.birthDate || validMyStateFallback?.birthDate || null,
         };
 
-        // 6. Chuẩn hóa hồ sơ Partner
         const existingPartner = mergeProfilePreservingData(
-          DEFAULT_PARTNER_PROFILE,
-          mergedMembers[finalPartnerKey],
-          stashedPartnerData,
+            DEFAULT_PARTNER_PROFILE,
+            mergedMembers[finalPartnerKey],
+            stashedPartnerData,
         );
         const isGenericPartnerName =
-          !existingPartner.nickname ||
-          existingPartner.nickname === 'Bạn Đời' ||
-          existingPartner.nickname === 'Người ấy';
+            !existingPartner.nickname ||
+            existingPartner.nickname === 'Bạn Đời' ||
+            existingPartner.nickname === 'Người ấy';
 
         const myFinalProfile = mergedMembers[userId];
         const trimmedPartnerName = partnerName ? partnerName.trim() : '';
         const cleanPartnerAvatarFromAuth = cleanAvatarUri(partnerAvatarUrl);
 
-        // Kiểm tra xem Partner có bị dính dữ liệu clone từ chính mình hay không
         const isClonedName =
-          Boolean(trimmedPartnerName) &&
-          existingPartner.nickname === myFinalProfile.nickname &&
-          trimmedPartnerName !== myFinalProfile.nickname;
+            Boolean(trimmedPartnerName) &&
+            existingPartner.nickname === myFinalProfile.nickname &&
+            trimmedPartnerName !== myFinalProfile.nickname;
 
-        // Chỉ coi avatar là "clone lỗi cũ" khi dữ liệu partner KHÔNG có avatarUpdatedAt (dữ liệu từ phiên bản cũ).
-        // Avatar đã có avatarUpdatedAt là do người dùng chủ động đặt nên được tin tưởng, kể cả khi trùng ảnh với mình.
         const isClonedAvatar =
-          Boolean(existingPartner.avatarUri) &&
-          !existingPartner.avatarUpdatedAt &&
-          existingPartner.avatarUri === myFinalProfile.avatarUri &&
-          existingPartner.avatarUri !== cleanPartnerAvatarFromAuth;
+            Boolean(existingPartner.avatarUri) &&
+            !existingPartner.avatarUpdatedAt &&
+            existingPartner.avatarUri === myFinalProfile.avatarUri &&
+            existingPartner.avatarUri !== cleanPartnerAvatarFromAuth;
 
-        // Ngày sinh bị trùng y hệt của mình cũng coi là clone lỗi cũ, trừ khi partner thật sự cùng ngày sinh
         const isClonedBirth =
-          Boolean(existingPartner.birthDate) &&
-          existingPartner.birthDate === myFinalProfile.birthDate &&
-          isClonedAvatar;
+            Boolean(existingPartner.birthDate) &&
+            existingPartner.birthDate === myFinalProfile.birthDate &&
+            isClonedAvatar;
 
         mergedMembers[finalPartnerKey] = {
           ...existingPartner,
           userId: finalPartnerKey,
           nickname:
-            (isGenericPartnerName || isClonedName) && trimmedPartnerName
-              ? trimmedPartnerName
-              : existingPartner.nickname || 'Người ấy',
+              (isGenericPartnerName || isClonedName) && trimmedPartnerName
+                  ? trimmedPartnerName
+                  : existingPartner.nickname || 'Người ấy',
           avatarUri: isClonedAvatar
-            ? cleanPartnerAvatarFromAuth || null
-            : cleanAvatarUri(existingPartner.avatarUri) ||
+              ? cleanPartnerAvatarFromAuth || null
+              : cleanAvatarUri(existingPartner.avatarUri) ||
               cleanAvatarUri(stashedPartnerData.avatarUri) ||
               cleanPartnerAvatarFromAuth ||
               null,
           avatarUpdatedAt: isClonedAvatar ? null : existingPartner.avatarUpdatedAt || null,
           birthDate: isClonedBirth
-            ? null
-            : existingPartner.birthDate || stashedPartnerData.birthDate || null,
+              ? null
+              : existingPartner.birthDate || stashedPartnerData.birthDate || null,
         };
 
         const { myProfile, partnerProfile } = resolveProfilesForViewer(
-          mergedMembers,
-          userId,
-          mergedMembers[userId],
-          mergedMembers[finalPartnerKey],
+            mergedMembers,
+            userId,
+            mergedMembers[userId],
+            mergedMembers[finalPartnerKey],
         );
 
         const nextCoupons = normalizeCouponsForRoom(
-          sharedRoomPayload?.loveCoupons || state.loveCoupons,
-          userId,
-          finalPartnerKey,
+            sharedRoomPayload?.loveCoupons || state.loveCoupons,
+            userId,
+            finalPartnerKey,
         );
 
-        const nextHeroWallpaperUri = isSyncableMediaUri(sharedRoomPayload?.heroWallpaperUri)
-          ? sharedRoomPayload.heroWallpaperUri
-          : state.heroWallpaperUri;
+        // Xử lý ảnh nền chung: tôn trọng cả việc đặt ảnh mới lẫn xóa ảnh (null) theo timestamp mới nhất
+        let nextHeroWallpaperUri = state.heroWallpaperUri;
+        let nextHeroWallpaperUpdatedAt = state.heroWallpaperUpdatedAt;
+        if (sharedRoomPayload && 'heroWallpaperUri' in sharedRoomPayload) {
+          const remoteWp = sharedRoomPayload.heroWallpaperUri;
+          const remoteWpTs = parseTs(sharedRoomPayload.heroWallpaperUpdatedAt);
+          const localWpTs = parseTs(state.heroWallpaperUpdatedAt);
+
+          if (remoteWp === null) {
+            if (remoteWpTs >= localWpTs) {
+              nextHeroWallpaperUri = null;
+              nextHeroWallpaperUpdatedAt =
+                  sharedRoomPayload.heroWallpaperUpdatedAt || state.heroWallpaperUpdatedAt;
+            }
+          } else if (isSyncableMediaUri(remoteWp)) {
+            if (remoteWpTs >= localWpTs || !state.heroWallpaperUri) {
+              nextHeroWallpaperUri = remoteWp;
+              nextHeroWallpaperUpdatedAt =
+                  sharedRoomPayload.heroWallpaperUpdatedAt || state.heroWallpaperUpdatedAt;
+            }
+          }
+        }
+
+        // Gộp biểu tượng tương tác chung từ server, giữ lại cài đặt rung cục bộ của từng máy
+        const remoteSocial = sharedRoomPayload?.socialPrefs;
+        const nextSocialPrefs: SocialMessengerPrefs = remoteSocial
+            ? {
+              ...state.socialPrefs,
+              heartBoxSkin: remoteSocial.heartBoxSkin || state.socialPrefs.heartBoxSkin,
+              heartAnimationStyle:
+                  remoteSocial.heartAnimationStyle || state.socialPrefs.heartAnimationStyle,
+              quickReactionEmoji:
+                  remoteSocial.quickReactionEmoji || state.socialPrefs.quickReactionEmoji,
+            }
+            : state.socialPrefs;
+
+        const remoteMomo = sharedRoomPayload?.momoFund;
+        const nextMomoFund: MomoFundConfig = remoteMomo
+            ? {
+              ...DEFAULT_MOMO_FUND,
+              ...state.momoFund,
+              ...remoteMomo,
+              quickAmounts: Array.isArray(remoteMomo.quickAmounts)
+                  ? remoteMomo.quickAmounts
+                  : state.momoFund.quickAmounts,
+              contributions: Array.isArray(remoteMomo.contributions)
+                  ? remoteMomo.contributions
+                  : state.momoFund.contributions,
+            }
+            : state.momoFund;
 
         return {
           activeUserId: userId,
@@ -1081,12 +1131,24 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
           activePartnerId: isPlaceholderUid(finalPartnerKey) ? null : String(finalPartnerKey),
           membersById: mergedMembers,
           heroWallpaperUri: nextHeroWallpaperUri,
+          heroWallpaperUpdatedAt: nextHeroWallpaperUpdatedAt,
           themePreset: sharedRoomPayload?.themePreset || state.themePreset,
-          momoFund: sharedRoomPayload?.momoFund
-            ? { ...state.momoFund, ...sharedRoomPayload.momoFund }
-            : state.momoFund,
+          counterStyle: sharedRoomPayload?.counterStyle || state.counterStyle,
+          countFromOne:
+              typeof sharedRoomPayload?.countFromOne === 'boolean'
+                  ? sharedRoomPayload.countFromOne
+                  : state.countFromOne,
+          enableHeroParticles:
+              typeof sharedRoomPayload?.enableHeroParticles === 'boolean'
+                  ? sharedRoomPayload.enableHeroParticles
+                  : state.enableHeroParticles,
+          socialPrefs: nextSocialPrefs,
+          momoFund: nextMomoFund,
           streakDays: sharedRoomPayload?.streakDays ?? state.streakDays,
-          heartTapTotal: sharedRoomPayload?.heartTapTotal ?? state.heartTapTotal,
+          heartTapTotal: Math.max(
+              Number(state.heartTapTotal) || 0,
+              Number(sharedRoomPayload?.heartTapTotal) || 0,
+          ),
           myProfile,
           partnerProfile,
           loveCoupons: nextCoupons,
@@ -1099,26 +1161,32 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
     pullSharedRoomSettingsFromServer: async () => {
       const { activeCoupleId, activeUserId, activePartnerId } = get();
       if (!activeCoupleId || !activeUserId || pendingLocalWrites > 0) return;
+
+      const versionAtStart = localWriteVersion;
       try {
         const res = await api.get('/api/v1/couples/shared-settings', {
           params: { coupleId: activeCoupleId },
         });
+
+        // Nếu trong lúc gọi GET người dùng vừa bấm đổi cài đặt, bỏ qua gói dữ liệu cũ này
+        if (pendingLocalWrites > 0 || localWriteVersion !== versionAtStart) return;
+
         const remote = res.data?.sharedSettings || res.data?.settings || res.data;
         if (remote && typeof remote === 'object') {
           await get().syncIdentityFromAuth({
             userId: activeUserId,
             coupleId: activeCoupleId,
-            // Truyền lại ID thật của partner để key tạm được dọn và không bị gộp nhầm
             partnerId: activePartnerId,
             sharedRoomPayload: sanitizeRemoteRoomPayload(remote),
           });
         }
       } catch {
-        // Không gọi hydrateSettings ở đây khi rớt mạng để tránh đọc lại cache cũ đè lên state mới
+        // Không ghi đè state cục bộ khi rớt mạng
       }
     },
 
     resetMemoryOnLogout: () => {
+      localWriteVersion += 1;
       set({
         activeUserId: null,
         activeCoupleId: null,
@@ -1130,6 +1198,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
         countFromOne: true,
         enableHeroParticles: true,
         heroWallpaperUri: null,
+        heroWallpaperUpdatedAt: null,
         appPinCode: null,
         geminiApiKey: '',
         notificationPrefs: { ...DEFAULT_NOTIFICATION_PREFS },
@@ -1156,27 +1225,45 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
     },
 
     updateAppearance: async (patch) => {
-      pendingLocalWrites += 1;
-      try {
-        set((state) => ({ ...state, ...patch }));
+      const hasWallpaperPatch = 'heroWallpaperUri' in patch;
+      const onlyColorMode =
+          'colorMode' in patch &&
+          Object.keys(patch).every((k) => k === 'colorMode');
+
+      if (onlyColorMode) {
+        set((state) => ({ ...state, colorMode: patch.colorMode! }));
+        await persistPrivateUserState();
+        await persistSharedRoomState(false);
+        return;
+      }
+
+      await runSharedWrite(async () => {
+        const nowIso = new Date().toISOString();
+        set((state) => ({
+          ...state,
+          ...patch,
+          ...(hasWallpaperPatch ? { heroWallpaperUpdatedAt: nowIso } : {}),
+        }));
+
+        if ('colorMode' in patch) {
+          await persistPrivateUserState();
+        }
 
         const pickedWallpaper = patch.heroWallpaperUri;
         if (pickedWallpaper && !isCloudHttpUrl(pickedWallpaper)) {
           await persistSharedRoomState(false);
           try {
             const cloudUrl = await uploadHeroWallpaperToCloud(pickedWallpaper);
-            if (get().heroWallpaperUri === pickedWallpaper) {
+            if (cloudUrl && get().heroWallpaperUri === pickedWallpaper) {
               set({ heroWallpaperUri: cloudUrl });
             }
           } catch {
-            // Mất mạng: giữ đường dẫn nội bộ / base64
+            // Mất mạng: giữ Base64 cục bộ để đồng bộ sau
           }
         }
 
         await persistSharedRoomState(true);
-      } finally {
-        pendingLocalWrites -= 1;
-      }
+      });
     },
 
     updateNotificationPrefs: async (patch) => {
@@ -1187,19 +1274,34 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
     },
 
     updateSocialPrefs: async (patch) => {
-      set((state) => ({
-        socialPrefs: { ...state.socialPrefs, ...patch },
-      }));
-      await persistSharedRoomState(true);
+      const onlyDeviceLocal = Object.keys(patch).every(
+          (k) => k === 'heartTapHaptics' || k === 'hdMediaUpload' || k === 'autoPlayVideos',
+      );
+
+      if (onlyDeviceLocal) {
+        set((state) => ({
+          socialPrefs: { ...state.socialPrefs, ...patch },
+        }));
+        await persistPrivateUserState();
+        await persistSharedRoomState(false);
+        return;
+      }
+
+      await runSharedWrite(async () => {
+        set((state) => ({
+          socialPrefs: { ...state.socialPrefs, ...patch },
+        }));
+        if ('heartTapHaptics' in patch) {
+          await persistPrivateUserState();
+        }
+        await persistSharedRoomState(true);
+      });
     },
 
     updateProfiles: async (myPatch, partnerPatch) => {
-      pendingLocalWrites += 1;
-      try {
+      await runSharedWrite(async () => {
         let resolvedPartnerUid = '';
 
-        // Avatar chỉ được coi là "đổi" khi patch có ảnh hợp lệ VÀ khác ảnh hiện tại.
-        // Patch không có avatarUri (undefined) hoặc null/rỗng => giữ nguyên avatar cũ, không bao giờ xóa.
         const avatarChanged = (before: PersonProfile, patch?: Partial<PersonProfile>): boolean => {
           if (!patch || patch.avatarUri === undefined) return false;
           const cleaned = cleanAvatarUri(patch.avatarUri);
@@ -1207,28 +1309,27 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
         };
 
         const resolveNextAvatar = (
-          before: PersonProfile,
-          patch?: Partial<PersonProfile>,
+            before: PersonProfile,
+            patch?: Partial<PersonProfile>,
         ): string | null => {
           const cleaned =
-            patch && patch.avatarUri !== undefined ? cleanAvatarUri(patch.avatarUri) : null;
+              patch && patch.avatarUri !== undefined ? cleanAvatarUri(patch.avatarUri) : null;
           return cleaned || cleanAvatarUri(before.avatarUri);
         };
 
-        // Chỉ đóng dấu updatedAt khi nội dung hồ sơ THỰC SỰ thay đổi.
-        // Nếu không, mỗi lần bấm "Lưu" sẽ đóng dấu mới lên hồ sơ người kia và đè mất chỉnh sửa của họ.
         const hasProfileChange = (
-          before: PersonProfile,
-          patch?: Partial<PersonProfile>,
+            before: PersonProfile,
+            patch?: Partial<PersonProfile>,
         ): boolean => {
           if (!patch) return false;
           return (
-            (patch.nickname !== undefined && patch.nickname !== before.nickname) ||
-            (patch.birthDate !== undefined && (patch.birthDate || null) !== (before.birthDate || null)) ||
-            (patch.moodEmoji !== undefined && patch.moodEmoji !== before.moodEmoji) ||
-            (patch.customStatusText !== undefined &&
-              patch.customStatusText !== before.customStatusText) ||
-            avatarChanged(before, patch)
+              (patch.nickname !== undefined && patch.nickname !== before.nickname) ||
+              (patch.birthDate !== undefined &&
+                  (patch.birthDate || null) !== (before.birthDate || null)) ||
+              (patch.moodEmoji !== undefined && patch.moodEmoji !== before.moodEmoji) ||
+              (patch.customStatusText !== undefined &&
+                  patch.customStatusText !== before.customStatusText) ||
+              avatarChanged(before, patch)
           );
         };
 
@@ -1236,23 +1337,23 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
           const myUid = state.activeUserId || 'local_me';
 
           const partnerKeyFromMembers = Object.keys(state.membersById).find(
-            (k) => String(k) !== String(myUid) && !isPlaceholderUid(k),
+              (k) => String(k) !== String(myUid) && !isPlaceholderUid(k),
           );
           const existingPartnerUid =
-            (state.activePartnerId && String(state.activePartnerId) !== String(myUid)
-              ? state.activePartnerId
-              : null) ||
-            (state.partnerProfile.userId &&
-            String(state.partnerProfile.userId) !== String(myUid) &&
-            !isPlaceholderUid(state.partnerProfile.userId)
-              ? state.partnerProfile.userId
-              : null) ||
-            partnerKeyFromMembers ||
-            (state.partnerProfile.userId && String(state.partnerProfile.userId) !== String(myUid)
-              ? state.partnerProfile.userId
-              : null) ||
-            Object.keys(state.membersById).find((k) => String(k) !== String(myUid)) ||
-            `partner_in_${state.activeCoupleId || 'room'}`;
+              (state.activePartnerId && String(state.activePartnerId) !== String(myUid)
+                  ? state.activePartnerId
+                  : null) ||
+              (state.partnerProfile.userId &&
+              String(state.partnerProfile.userId) !== String(myUid) &&
+              !isPlaceholderUid(state.partnerProfile.userId)
+                  ? state.partnerProfile.userId
+                  : null) ||
+              partnerKeyFromMembers ||
+              (state.partnerProfile.userId && String(state.partnerProfile.userId) !== String(myUid)
+                  ? state.partnerProfile.userId
+                  : null) ||
+              Object.keys(state.membersById).find((k) => String(k) !== String(myUid)) ||
+              `partner_in_${state.activeCoupleId || 'room'}`;
 
           resolvedPartnerUid = existingPartnerUid;
 
@@ -1267,18 +1368,18 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
           const partnerAvatarChanged = avatarChanged(state.partnerProfile, partnerPatch);
 
           const updatedMy: PersonProfile = myPatch
-            ? {
+              ? {
                 ...baseMy,
                 ...state.myProfile,
                 ...myPatch,
                 avatarUri: resolveNextAvatar(state.myProfile, myPatch),
                 avatarUpdatedAt: myAvatarChanged
-                  ? nowIso
-                  : state.myProfile.avatarUpdatedAt || null,
+                    ? nowIso
+                    : state.myProfile.avatarUpdatedAt || null,
                 userId: myUid,
                 updatedAt: myChanged ? nowIso : state.myProfile.updatedAt || null,
               }
-            : {
+              : {
                 ...baseMy,
                 ...state.myProfile,
                 avatarUri: cleanAvatarUri(state.myProfile.avatarUri),
@@ -1286,18 +1387,18 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
               };
 
           const updatedPartner: PersonProfile = partnerPatch
-            ? {
+              ? {
                 ...basePartner,
                 ...state.partnerProfile,
                 ...partnerPatch,
                 avatarUri: resolveNextAvatar(state.partnerProfile, partnerPatch),
                 avatarUpdatedAt: partnerAvatarChanged
-                  ? nowIso
-                  : state.partnerProfile.avatarUpdatedAt || null,
+                    ? nowIso
+                    : state.partnerProfile.avatarUpdatedAt || null,
                 userId: existingPartnerUid,
                 updatedAt: partnerChanged ? nowIso : state.partnerProfile.updatedAt || null,
               }
-            : {
+              : {
                 ...basePartner,
                 ...state.partnerProfile,
                 avatarUri: cleanAvatarUri(state.partnerProfile.avatarUri),
@@ -1310,12 +1411,11 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
             [existingPartnerUid]: updatedPartner,
           };
 
-          // Xóa các key tạm nếu đã có key chính thức
           Object.keys(nextMembersById).forEach((k) => {
             if (
-              String(k) !== String(myUid) &&
-              String(k) !== String(existingPartnerUid) &&
-              isPlaceholderUid(k)
+                String(k) !== String(myUid) &&
+                String(k) !== String(existingPartnerUid) &&
+                isPlaceholderUid(k)
             ) {
               delete nextMembersById[k];
             }
@@ -1328,72 +1428,65 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
           };
         });
 
-        // Lưu xuống bộ nhớ máy ngay lập tức trước khi thử upload ảnh lên Cloud
         await persistSharedRoomState(false);
 
-        // Upload ảnh đại diện của BẢN THÂN lên Cloud nếu chưa phải link http(s)
-        // (avatarUpdatedAt giữ nguyên khi đổi từ base64 sang link cloud, vì vẫn là CÙNG một ảnh)
         const pickedMyAvatar = cleanAvatarUri(myPatch?.avatarUri);
         if (pickedMyAvatar && !isCloudHttpUrl(pickedMyAvatar)) {
-          try {
-            const cloudUrl = await uploadHeroWallpaperToCloud(pickedMyAvatar);
-            if (cloudUrl && get().myProfile.avatarUri === pickedMyAvatar) {
-              set((state) => {
-                const myUid = state.activeUserId || 'local_me';
-                const nextMy: PersonProfile = { ...state.myProfile, avatarUri: cloudUrl, userId: myUid };
-                return {
-                  myProfile: nextMy,
-                  membersById: {
-                    ...state.membersById,
-                    [myUid]: { ...(state.membersById[myUid] || nextMy), avatarUri: cloudUrl, userId: myUid },
+          const cloudUrl = await uploadAvatarDirectlyToCloud(pickedMyAvatar);
+          if (cloudUrl && get().myProfile.avatarUri === pickedMyAvatar) {
+            set((state) => {
+              const myUid = state.activeUserId || 'local_me';
+              const nextMy: PersonProfile = {
+                ...state.myProfile,
+                avatarUri: cloudUrl,
+                userId: myUid,
+              };
+              return {
+                myProfile: nextMy,
+                membersById: {
+                  ...state.membersById,
+                  [myUid]: {
+                    ...(state.membersById[myUid] || nextMy),
+                    avatarUri: cloudUrl,
+                    userId: myUid,
                   },
-                };
-              });
-            }
-          } catch {
-            // Nếu upload cloud lỗi, giữ nguyên chuỗi Base64/local URI đã lưu
+                },
+              };
+            });
           }
         }
 
-        // Upload ảnh đại diện của NGƯỜI THƯƠNG lên Cloud
         const pickedPartnerAvatar = cleanAvatarUri(partnerPatch?.avatarUri);
         if (pickedPartnerAvatar && !isCloudHttpUrl(pickedPartnerAvatar)) {
-          try {
-            const cloudPartnerUrl = await uploadHeroWallpaperToCloud(pickedPartnerAvatar);
-            if (cloudPartnerUrl && get().partnerProfile.avatarUri === pickedPartnerAvatar) {
-              set((state) => {
-                const pUid =
+          const cloudPartnerUrl = await uploadAvatarDirectlyToCloud(pickedPartnerAvatar);
+          if (cloudPartnerUrl && get().partnerProfile.avatarUri === pickedPartnerAvatar) {
+            set((state) => {
+              const pUid =
                   resolvedPartnerUid ||
                   state.partnerProfile.userId ||
                   `partner_in_${state.activeCoupleId || 'room'}`;
-                const nextPartner: PersonProfile = {
-                  ...state.partnerProfile,
-                  avatarUri: cloudPartnerUrl,
-                  userId: pUid,
-                };
-                return {
-                  partnerProfile: nextPartner,
-                  membersById: {
-                    ...state.membersById,
-                    [pUid]: {
-                      ...(state.membersById[pUid] || nextPartner),
-                      avatarUri: cloudPartnerUrl,
-                      userId: pUid,
-                    },
+              const nextPartner: PersonProfile = {
+                ...state.partnerProfile,
+                avatarUri: cloudPartnerUrl,
+                userId: pUid,
+              };
+              return {
+                partnerProfile: nextPartner,
+                membersById: {
+                  ...state.membersById,
+                  [pUid]: {
+                    ...(state.membersById[pUid] || nextPartner),
+                    avatarUri: cloudPartnerUrl,
+                    userId: pUid,
                   },
-                };
-              });
-            }
-          } catch {
-            // Nếu upload cloud lỗi, chuỗi Base64 vẫn được giữ nguyên và đồng bộ qua shared-settings
+                },
+              };
+            });
           }
         }
 
-        // persistSharedRoomState tự lọc key tạm trước khi đẩy lên server
         await persistSharedRoomState(true);
-      } finally {
-        pendingLocalWrites -= 1;
-      }
+      });
     },
 
     updateMyPrivateNote: async (patch) => {
@@ -1408,58 +1501,62 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
     },
 
     addLoveCoupon: async (title, desc, icon = '🎟', targetOwner = 'ME') => {
-      const s = get();
-      const myUid = s.activeUserId || 'user_1';
-      const partnerUid =
-        s.activePartnerId ||
-        s.partnerProfile.userId ||
-        Object.keys(s.membersById).find((k) => String(k) !== String(myUid)) ||
-        'user_2';
+      await runSharedWrite(async () => {
+        const s = get();
+        const myUid = s.activeUserId || 'user_1';
+        const partnerUid =
+            s.activePartnerId ||
+            s.partnerProfile.userId ||
+            Object.keys(s.membersById).find((k) => String(k) !== String(myUid)) ||
+            'user_2';
 
-      const assignedOwnerId = targetOwner === 'PARTNER' ? partnerUid : myUid;
+        const assignedOwnerId = targetOwner === 'PARTNER' ? partnerUid : myUid;
 
-      const newCoupon: LoveCouponItem = {
-        id: `cp_${Date.now()}`,
-        title: title.trim(),
-        desc: desc.trim(),
-        icon,
-        ownerUserId: assignedOwnerId,
-        createdByUserId: myUid,
-        status: 'AVAILABLE',
-        used: false,
-      };
-      set((state) => ({ loveCoupons: [newCoupon, ...state.loveCoupons] }));
-      await persistSharedRoomState(true);
+        const newCoupon: LoveCouponItem = {
+          id: `cp_${Date.now()}`,
+          title: title.trim(),
+          desc: desc.trim(),
+          icon,
+          ownerUserId: assignedOwnerId,
+          createdByUserId: myUid,
+          status: 'AVAILABLE',
+          used: false,
+        };
+        set((state) => ({ loveCoupons: [newCoupon, ...state.loveCoupons] }));
+        await persistSharedRoomState(true);
+      });
     },
 
     updateLoveCoupon: async (id, title, desc, icon = '🎟', targetOwner) => {
-      const s = get();
-      const myUid = s.activeUserId || 'user_1';
-      const partnerUid =
-        s.activePartnerId ||
-        s.partnerProfile.userId ||
-        Object.keys(s.membersById).find((k) => String(k) !== String(myUid)) ||
-        'user_2';
+      await runSharedWrite(async () => {
+        const s = get();
+        const myUid = s.activeUserId || 'user_1';
+        const partnerUid =
+            s.activePartnerId ||
+            s.partnerProfile.userId ||
+            Object.keys(s.membersById).find((k) => String(k) !== String(myUid)) ||
+            'user_2';
 
-      set((state) => ({
-        loveCoupons: state.loveCoupons.map((cp) => {
-          if (cp.id !== id) return cp;
-          const nextOwnerId =
-            targetOwner === 'PARTNER'
-              ? partnerUid
-              : targetOwner === 'ME'
-                ? myUid
-                : cp.ownerUserId;
-          return {
-            ...cp,
-            title: title.trim(),
-            desc: desc.trim(),
-            icon,
-            ownerUserId: nextOwnerId,
-          };
-        }),
-      }));
-      await persistSharedRoomState(true);
+        set((state) => ({
+          loveCoupons: state.loveCoupons.map((cp) => {
+            if (cp.id !== id) return cp;
+            const nextOwnerId =
+                targetOwner === 'PARTNER'
+                    ? partnerUid
+                    : targetOwner === 'ME'
+                        ? myUid
+                        : cp.ownerUserId;
+            return {
+              ...cp,
+              title: title.trim(),
+              desc: desc.trim(),
+              icon,
+              ownerUserId: nextOwnerId,
+            };
+          }),
+        }));
+        await persistSharedRoomState(true);
+      });
     },
 
     requestUseLoveCoupon: async (id) => {
@@ -1475,20 +1572,22 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
         };
       }
 
-      set((state) => ({
-        loveCoupons: state.loveCoupons.map((cp) =>
-          cp.id === id
-            ? {
-                ...cp,
-                status: 'PENDING_APPROVAL',
-                used: false,
-                requestedByUserId: currentUid,
-                requestedAt: new Date().toISOString(),
-              }
-            : cp,
-        ),
-      }));
-      await persistSharedRoomState(true);
+      await runSharedWrite(async () => {
+        set((state) => ({
+          loveCoupons: state.loveCoupons.map((cp) =>
+              cp.id === id
+                  ? {
+                    ...cp,
+                    status: 'PENDING_APPROVAL',
+                    used: false,
+                    requestedByUserId: currentUid,
+                    requestedAt: new Date().toISOString(),
+                  }
+                  : cp,
+          ),
+        }));
+        await persistSharedRoomState(true);
+      });
       return { ok: true };
     },
 
@@ -1499,9 +1598,9 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
       if (!target) return { ok: false, reason: 'Không tìm thấy phiếu hẹn.' };
 
       if (
-        target.requestedByUserId &&
-        String(target.requestedByUserId) === String(currentUid) &&
-        approve
+          target.requestedByUserId &&
+          String(target.requestedByUserId) === String(currentUid) &&
+          approve
       ) {
         return {
           ok: false,
@@ -1509,59 +1608,67 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
         };
       }
 
-      set((state) => ({
-        loveCoupons: state.loveCoupons.map((cp) => {
-          if (cp.id !== id) return cp;
-          if (approve) {
+      await runSharedWrite(async () => {
+        set((state) => ({
+          loveCoupons: state.loveCoupons.map((cp) => {
+            if (cp.id !== id) return cp;
+            if (approve) {
+              return {
+                ...cp,
+                status: 'USED',
+                used: true,
+                approvedByUserId: currentUid,
+                approvedAt: new Date().toISOString(),
+              };
+            }
             return {
               ...cp,
-              status: 'USED',
-              used: true,
-              approvedByUserId: currentUid,
-              approvedAt: new Date().toISOString(),
+              status: 'AVAILABLE',
+              used: false,
+              requestedByUserId: null,
+              requestedAt: null,
             };
-          }
-          return {
-            ...cp,
-            status: 'AVAILABLE',
-            used: false,
-            requestedByUserId: null,
-            requestedAt: null,
-          };
-        }),
-      }));
-      await persistSharedRoomState(true);
+          }),
+        }));
+        await persistSharedRoomState(true);
+      });
       return { ok: true };
     },
 
     toggleLoveCouponUsed: async (id) => {
-      set((state) => ({
-        loveCoupons: state.loveCoupons.map((cp) => {
-          if (cp.id !== id) return cp;
-          return {
-            ...cp,
-            status: 'AVAILABLE',
-            used: false,
-            requestedByUserId: null,
-            requestedAt: null,
-            approvedByUserId: null,
-            approvedAt: null,
-          };
-        }),
-      }));
-      await persistSharedRoomState(true);
+      await runSharedWrite(async () => {
+        set((state) => ({
+          loveCoupons: state.loveCoupons.map((cp) => {
+            if (cp.id !== id) return cp;
+            return {
+              ...cp,
+              status: 'AVAILABLE',
+              used: false,
+              requestedByUserId: null,
+              requestedAt: null,
+              approvedByUserId: null,
+              approvedAt: null,
+            };
+          }),
+        }));
+        await persistSharedRoomState(true);
+      });
     },
 
     deleteLoveCoupon: async (id) => {
-      set((state) => ({
-        loveCoupons: state.loveCoupons.filter((cp) => cp.id !== id),
-      }));
-      await persistSharedRoomState(true);
+      await runSharedWrite(async () => {
+        set((state) => ({
+          loveCoupons: state.loveCoupons.filter((cp) => cp.id !== id),
+        }));
+        await persistSharedRoomState(true);
+      });
     },
 
     incrementHeartTap: async (count = 1) => {
-      set((state) => ({ heartTapTotal: state.heartTapTotal + count }));
-      await persistSharedRoomState(true);
+      await runSharedWrite(async () => {
+        set((state) => ({ heartTapTotal: state.heartTapTotal + count }));
+        await persistSharedRoomState(true);
+      });
     },
 
     setPinCode: async (pin) => {
@@ -1585,42 +1692,48 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
     },
 
     recordInteractionStreak: async () => {
-      const todayIso = new Date().toISOString().split('T')[0];
-      const lastIso = get().lastMissYouSentAt?.split('T')[0];
-      if (lastIso !== todayIso) {
-        set((state) => ({
-          streakDays: state.streakDays + 1,
-          lastMissYouSentAt: new Date().toISOString(),
-        }));
-      } else {
-        set({ lastMissYouSentAt: new Date().toISOString() });
-      }
-      await persistSharedRoomState(true);
+      await runSharedWrite(async () => {
+        const todayIso = new Date().toISOString().split('T')[0];
+        const lastIso = get().lastMissYouSentAt?.split('T')[0];
+        if (lastIso !== todayIso) {
+          set((state) => ({
+            streakDays: state.streakDays + 1,
+            lastMissYouSentAt: new Date().toISOString(),
+          }));
+        } else {
+          set({ lastMissYouSentAt: new Date().toISOString() });
+        }
+        await persistSharedRoomState(true);
+      });
     },
 
     updateMomoFund: async (patch) => {
-      set((state) => ({
-        momoFund: { ...state.momoFund, ...patch },
-      }));
-      await persistSharedRoomState(true);
+      await runSharedWrite(async () => {
+        set((state) => ({
+          momoFund: { ...state.momoFund, ...patch },
+        }));
+        await persistSharedRoomState(true);
+      });
     },
 
     recordMomoContribution: async (contributorName, amount, goalTitle) => {
-      const newLog: MomoContributionLog = {
-        id: `momo_${Date.now()}`,
-        contributorId: get().activeUserId || undefined,
-        contributorName,
-        amount,
-        goalTitle,
-        createdAt: new Date().toISOString().split('T')[0],
-      };
-      set((state) => ({
-        momoFund: {
-          ...state.momoFund,
-          contributions: [newLog, ...(state.momoFund.contributions || []).slice(0, 19)],
-        },
-      }));
-      await persistSharedRoomState(true);
+      await runSharedWrite(async () => {
+        const newLog: MomoContributionLog = {
+          id: `momo_${Date.now()}`,
+          contributorId: get().activeUserId || undefined,
+          contributorName,
+          amount,
+          goalTitle,
+          createdAt: new Date().toISOString().split('T')[0],
+        };
+        set((state) => ({
+          momoFund: {
+            ...state.momoFund,
+            contributions: [newLog, ...(state.momoFund.contributions || []).slice(0, 19)],
+          },
+        }));
+        await persistSharedRoomState(true);
+      });
     },
   };
 });
