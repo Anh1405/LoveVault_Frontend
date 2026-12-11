@@ -1474,7 +1474,8 @@ export const HomeScreen = () => {
                         ]}
                         showsVerticalScrollIndicator={false}
                         keyboardShouldPersistTaps="handled"
-                        keyboardDismissMode="on-drag"
+                        // Web: "on-drag" tắt bàn phím ở MỌI sự kiện cuộn, kể cả khi trang tự co lại lúc bàn phím mở
+                        keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
                         automaticallyAdjustKeyboardInsets
                         refreshControl={
                             <RefreshControl
