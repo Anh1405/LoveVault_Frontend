@@ -5,7 +5,6 @@ import {
     FlatList,
     Image,
     Keyboard,
-    KeyboardAvoidingView,
     Modal,
     Platform,
     Pressable,
@@ -30,6 +29,7 @@ import {
     fetchGiphySuggestions,
     learnLoveGif,
     parseGifComment,
+    searchGiphy,
 } from '../../utils/loveGifSuggest';
 import { LocketSnapView, formatReactionTime } from './locketReactions';
 import { LocketCommentItem } from './LocketSnapCard';
@@ -65,7 +65,13 @@ export const LocketCommentSheet: React.FC<LocketCommentSheetProps> = ({
     const [draft, setDraft] = useState('');
     const [partnerTyping, setPartnerTyping] = useState(false);
     const [keyboardHeight, setKeyboardHeight] = useState(0);
-    const [webViewportHeight, setWebViewportHeight] = useState<number | null>(null);
+    const [webViewport, setWebViewport] = useState<{ height: number; top: number } | null>(null);
+
+    // State bảng tìm GIF (mở bằng nút GIF)
+    const [gifOpen, setGifOpen] = useState(false);
+    const [gifQuery, setGifQuery] = useState('');
+    const [gifResults, setGifResults] = useState<LoveGifThumb[]>([]);
+    const [gifStatus, setGifStatus] = useState<'loading' | 'done' | 'error'>('loading');
 
     // State gợi ý GIF tự động kiểu TikTok (dùng GIPHY API + học thói quen)
     const [suggestState, setSuggestState] = useState<{
@@ -81,8 +87,15 @@ export const LocketCommentSheet: React.FC<LocketCommentSheetProps> = ({
     const typingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const onCommentAddedRef = useRef(onCommentAdded);
     const baseHeightRef = useRef(screenHeight);
+    const webBaseHeightRef = useRef(0);
 
     onCommentAddedRef.current = onCommentAdded;
+
+    // TẠM THỜI để tìm lỗi bàn phím: xóa sau khi kiểm tra xong
+    useEffect(() => {
+        console.log('[CommentSheet] mount');
+        return () => console.log('[CommentSheet] unmount');
+    }, []);
 
     const mediaId = snap?.id ?? null;
     const myId = user?.id ? String(user.id).trim() : '';
@@ -140,14 +153,21 @@ export const LocketCommentSheet: React.FC<LocketCommentSheetProps> = ({
     // Theo dõi visualViewport trên trình duyệt điện thoại (Safari iOS / Chrome Android PWA)
     useEffect(() => {
         if (!visible || Platform.OS !== 'web' || typeof window === 'undefined') {
-            setWebViewportHeight(null);
+            setWebViewport(null);
+            webBaseHeightRef.current = 0;
             return;
         }
         const vv = window.visualViewport;
         if (!vv) return;
 
         const syncViewport = () => {
-            setWebViewportHeight(Math.round(vv.height));
+            const height = Math.round(vv.height);
+            const top = Math.round(vv.offsetTop);
+            webBaseHeightRef.current = Math.max(webBaseHeightRef.current, height);
+            // Chỉ render lại khi kích thước thật sự đổi
+            setWebViewport((prev) =>
+                prev && prev.height === height && prev.top === top ? prev : { height, top },
+            );
         };
         syncViewport();
 
@@ -210,6 +230,43 @@ export const LocketCommentSheet: React.FC<LocketCommentSheetProps> = ({
             clearTimeout(timer);
         };
     }, [visible, draft, dismissedDraft]);
+
+    // Đóng sheet thì đóng luôn bảng GIF
+    useEffect(() => {
+        if (visible) return;
+        setGifOpen(false);
+        setGifQuery('');
+        setGifResults([]);
+    }, [visible]);
+
+    // Tìm GIF theo từ khóa (để trống = GIF thịnh hành), chờ ngừng gõ rồi mới gọi API
+    useEffect(() => {
+        if (!visible || !gifOpen) return;
+        let cancelled = false;
+        setGifStatus('loading');
+
+        const timer = setTimeout(
+            () => {
+                searchGiphy(gifQuery)
+                    .then((items) => {
+                        if (cancelled) return;
+                        setGifResults(items);
+                        setGifStatus('done');
+                    })
+                    .catch(() => {
+                        if (cancelled) return;
+                        setGifResults([]);
+                        setGifStatus('error');
+                    });
+            },
+            gifQuery.trim() ? 400 : 0,
+        );
+
+        return () => {
+            cancelled = true;
+            clearTimeout(timer);
+        };
+    }, [visible, gifOpen, gifQuery]);
 
     // Dọn timer gõ chữ khi đóng modal
     useEffect(() => {
@@ -396,41 +453,46 @@ export const LocketCommentSheet: React.FC<LocketCommentSheetProps> = ({
         [sending, suggestState.intent?.topic, sendCommentPayload],
     );
 
-    const effectiveWebHeight =
-        Platform.OS === 'web' && webViewportHeight ? webViewportHeight : screenHeight;
+    const handleSelectSearchedGif = useCallback(
+        async (gif: LoveGifThumb) => {
+            // false: giữ nguyên chữ đang gõ dở trong ô bình luận
+            const ok = await sendCommentPayload(encodeGifComment(gif.url), false);
+            if (ok) setGifOpen(false);
+        },
+        [sendCommentPayload],
+    );
 
     const androidAutoResized =
         Platform.OS === 'android' &&
         keyboardHeight > 0 &&
         baseHeightRef.current - screenHeight > 80;
 
-    const androidExtraBottomPadding =
-        Platform.OS === 'android' && keyboardHeight > 0 && !androidAutoResized
-            ? keyboardHeight
-            : 0;
+    // Chỉ MỘT cơ chế đẩy sheet lên trên bàn phím (web đã tính bằng visualViewport)
+    const keyboardInset = androidAutoResized ? 0 : keyboardHeight;
 
-    const availableHeight =
-        Platform.OS === 'ios'
-            ? Math.max(240, screenHeight - keyboardHeight)
-            : Platform.OS === 'android'
-                ? Math.max(240, androidAutoResized ? screenHeight : screenHeight - keyboardHeight)
-                : Math.max(240, effectiveWebHeight);
+    const availableHeight = Math.max(
+        240,
+        Platform.OS === 'web'
+            ? webViewport?.height ?? screenHeight
+            : screenHeight - keyboardInset,
+    );
 
     const isKeyboardOpen =
         keyboardHeight > 0 ||
-        (Platform.OS === 'web' &&
-            webViewportHeight !== null &&
-            screenHeight - webViewportHeight > 100);
+        (webViewport !== null && webBaseHeightRef.current - webViewport.height > 100);
 
     const maxSheetHeight = Math.max(
         220,
         availableHeight - (isLargeScreen ? 32 : insets.top + 12),
     );
-    const sheetHeight = isKeyboardOpen
-        ? Math.min(maxSheetHeight, isLargeScreen ? 560 : maxSheetHeight)
-        : Math.min(Math.round(availableHeight * 0.78), isLargeScreen ? 580 : maxSheetHeight);
+    const sheetHeight = Math.min(
+        isKeyboardOpen ? maxSheetHeight : Math.round(availableHeight * 0.78),
+        isLargeScreen ? 580 : maxSheetHeight,
+        maxSheetHeight,
+    );
 
     const showSuggestBar =
+        !gifOpen &&
         Boolean(suggestState.intent) &&
         draft.trim().length >= 2 &&
         dismissedDraft !== draft.trim().toLowerCase() &&
@@ -444,15 +506,21 @@ export const LocketCommentSheet: React.FC<LocketCommentSheetProps> = ({
             animationType="slide"
             onRequestClose={onClose}
         >
-            <KeyboardAvoidingView
+            <View
                 style={[
                     styles.backdrop,
                     { backgroundColor: colors.backdrop },
-                    Platform.OS === 'web' && webViewportHeight ? { height: webViewportHeight } : null,
-                    androidExtraBottomPadding > 0 ? { paddingBottom: androidExtraBottomPadding } : null,
+                    Platform.OS === 'web' && webViewport
+                        ? {
+                            flex: 0,
+                            flexBasis: 'auto',
+                            height: webViewport.height,
+                            marginTop: webViewport.top,
+                        }
+                        : null,
                     isLargeScreen && { justifyContent: 'center', padding: 16 },
+                    keyboardInset > 0 && { paddingBottom: keyboardInset },
                 ]}
-                behavior={Platform.OS === 'ios' ? 'padding' : undefined}
             >
                 <View
                     style={[
@@ -718,8 +786,91 @@ export const LocketCommentSheet: React.FC<LocketCommentSheetProps> = ({
                         </View>
                     ) : null}
 
+                    {/* BẢNG TÌM GIF */}
+                    {gifOpen ? (
+                        <View style={[styles.gifSuggestBar, { borderTopColor: colors.borderSubtle }]}>
+                            <TextInput
+                                style={[
+                                    styles.gifSearchInput,
+                                    { backgroundColor: colors.surfaceVariant, color: colors.textPrimary },
+                                ]}
+                                value={gifQuery}
+                                onChangeText={setGifQuery}
+                                placeholder="Tìm GIF..."
+                                placeholderTextColor={colors.textSecondary}
+                                returnKeyType="search"
+                                autoCorrect={false}
+                                maxLength={50}
+                            />
+
+                            {gifStatus !== 'done' || gifResults.length === 0 ? (
+                                <View style={styles.gifPanelState}>
+                                    {gifStatus === 'loading' ? (
+                                        <ActivityIndicator size="small" color={colors.primary} />
+                                    ) : (
+                                        <Text style={{ fontSize: 12, color: colors.textSecondary }}>
+                                            {gifStatus === 'error'
+                                                ? 'Không tải được GIF, bạn thử lại sau nhé'
+                                                : 'Không tìm thấy GIF nào'}
+                                        </Text>
+                                    )}
+                                </View>
+                            ) : (
+                                <ScrollView
+                                    horizontal
+                                    showsHorizontalScrollIndicator={false}
+                                    keyboardShouldPersistTaps="always"
+                                    contentContainerStyle={styles.gifSuggestRow}
+                                >
+                                    {gifResults.map((g) => (
+                                        <Pressable
+                                            key={g.id}
+                                            disabled={sending}
+                                            onPress={() => void handleSelectSearchedGif(g)}
+                                            style={[
+                                                styles.gifResultItem,
+                                                {
+                                                    backgroundColor: colors.surfaceVariant,
+                                                    opacity: sending ? 0.5 : 1,
+                                                },
+                                            ]}
+                                        >
+                                            <Image
+                                                source={{ uri: g.preview }}
+                                                style={styles.gifSuggestImg}
+                                                resizeMode="cover"
+                                            />
+                                        </Pressable>
+                                    ))}
+                                </ScrollView>
+                            )}
+                            <Text style={[styles.gifCredit, { color: colors.textSecondary }]}>
+                                Powered by GIPHY
+                            </Text>
+                        </View>
+                    ) : null}
+
                     {/* Ô NHẬP BÌNH LUẬN */}
                     <View style={[styles.inputBar, { borderTopColor: colors.borderSubtle }]}>
+                        <Pressable
+                            onPress={() => setGifOpen((open) => !open)}
+                            accessibilityRole="button"
+                            accessibilityLabel={gifOpen ? 'Đóng tìm GIF' : 'Tìm GIF'}
+                            style={[
+                                styles.gifBtn,
+                                { backgroundColor: gifOpen ? colors.primary : colors.surfaceVariant },
+                            ]}
+                        >
+                            <Text
+                                style={{
+                                    fontSize: 12,
+                                    fontWeight: '800',
+                                    color: gifOpen ? '#FFFFFF' : colors.textSecondary,
+                                }}
+                            >
+                                GIF
+                            </Text>
+                        </Pressable>
                         <TextInput
                             ref={inputRef}
                             style={[
@@ -761,7 +912,7 @@ export const LocketCommentSheet: React.FC<LocketCommentSheetProps> = ({
                         </Pressable>
                     </View>
                 </View>
-            </KeyboardAvoidingView>
+            </View>
         </Modal>
     );
 };
@@ -868,6 +1019,33 @@ const styles = StyleSheet.create({
         paddingHorizontal: 4,
         paddingVertical: 1,
         backgroundColor: 'rgba(16, 26, 53, 0.72)',
+    },
+    gifSearchInput: {
+        height: 38,
+        borderRadius: 19,
+        paddingHorizontal: 14,
+        paddingVertical: 0,
+        fontSize: 16,
+        marginBottom: 6,
+    },
+    gifPanelState: {
+        height: 90,
+        justifyContent: 'center',
+        alignItems: 'center',
+    },
+    gifResultItem: {
+        width: 110,
+        height: 90,
+        borderRadius: 12,
+        overflow: 'hidden',
+    },
+    gifCredit: { fontSize: 9, textAlign: 'right', marginTop: 3 },
+    gifBtn: {
+        height: 40,
+        width: 44,
+        borderRadius: 20,
+        justifyContent: 'center',
+        alignItems: 'center',
     },
     inputBar: {
         flexDirection: 'row',

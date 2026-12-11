@@ -7,6 +7,7 @@ const GIPHY_API_KEY =
     'skn3VZk0otl1zBSGDvJUs2nkPlZjsUei';
 
 const GIPHY_SEARCH_ENDPOINT = 'https://api.giphy.com/v1/gifs/search';
+const GIPHY_TRENDING_ENDPOINT = 'https://api.giphy.com/v1/gifs/trending';
 
 // Chỉ hiển thị GIF đến từ Giphy để tránh ảnh/tracker lạ
 export const GIPHY_HOST = /^https:\/\/([a-z0-9-]+\.)*giphy\.com\//i;
@@ -389,4 +390,22 @@ export const fetchGiphySuggestions = async (
     } catch {
         return personalizeLoveGifs(intent.topic, fallbackList);
     }
+};
+
+// --- TÌM GIF THỦ CÔNG (NÚT GIF) ---
+/** Từ khóa rỗng -> trả về GIF thịnh hành. Ném lỗi nếu GIPHY không phản hồi thành công. */
+export const searchGiphy = async (query: string): Promise<LoveGifThumb[]> => {
+    const q = query.trim().slice(0, 50);
+    const base = `api_key=${encodeURIComponent(GIPHY_API_KEY)}&limit=24&rating=pg`;
+    const url = q
+        ? `${GIPHY_SEARCH_ENDPOINT}?${base}&q=${encodeURIComponent(q)}&lang=vi`
+        : `${GIPHY_TRENDING_ENDPOINT}?${base}`;
+
+    const res = await fetch(url);
+    if (!res.ok) {
+        throw new Error(`Giphy HTTP ${res.status}`);
+    }
+    const json = await res.json();
+    const rows: unknown[] = Array.isArray(json?.data) ? json.data : [];
+    return rows.map(toThumb).filter((x): x is LoveGifThumb => Boolean(x));
 };
