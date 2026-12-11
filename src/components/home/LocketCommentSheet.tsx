@@ -879,7 +879,7 @@ export const LocketCommentSheet: React.FC<LocketCommentSheetProps> = ({
                             ]}
                             value={draft}
                             onChangeText={handleChangeDraft}
-                            placeholder="Viết bình luận hoặc nhắn cảm xúc..."
+                            placeholder="Viết bình luận"
                             placeholderTextColor={colors.textSecondary}
                             multiline
                             blurOnSubmit={false}

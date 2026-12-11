@@ -39,123 +39,135 @@ const COUPLE_TOPICS: TopicRule[] = [
         topic: 'love',
         headline: 'Tâm trạng: Thả tim & Yêu thương 💕',
         query: 'cute couple love heart hug',
-        triggers: [
-            'yeu',
-            'iu',
-            'thuong',
-            'tim',
-            'love',
-            'thich',
-            'crush',
-            'vo oi',
-            'chong oi',
-            'be oi',
-            'cung qua',
-        ],
+        triggers: ['yêu', 'iu', 'iu quá', 'iu dợ', 'yêu ghê', 'thương', 'thw', 'tim', 'love', 'luv', 'thích', 'crush', 'mãi iu', 'vợ ơi', 'chồng ơi', 'bé ơi', 'bồ ơi', 'cưng', 'cưng quá', 'cưng xỉu', 'moa moa', 'saranghae', 'ny'],
         fallbackIds: ['MDJ9IbxxvDUQM', '26BRv0ThflsHCqDrG', 'l4pTdcifPZLpDjL1e', 'M90mJvfWfd5mbUuULX'],
     },
     {
         topic: 'miss',
         headline: 'Tâm trạng: Nhớ nhung 🥺',
         query: 'miss you cute cat love',
-        triggers: ['nho', 'mong', 'miss', 'co don', 've chua', 'dau roi', 'muon gap'],
+        triggers: ['nhớ', 'nhớ quá', 'nhớ qué', 'nhớ ghê', 'nhung nhớ', 'mong', 'miss', 'miss u', 'cô đơn', 'về chưa', 'đâu rồi', 'đâu gòi', 'đâu òi', 'muốn gặp', 'trống vắng'],
         fallbackIds: ['9Y5BbDSkSTiY8', 'L95W4wv8nnb9K', 'ISOckXUybVfQ4'],
     },
     {
         topic: 'hug',
         headline: 'Tâm trạng: Muốn ôm một cái 🫂',
         query: 'cute warm hug couple cuddle',
-        triggers: ['om', 'hug', 'vo ve', 'an ui', 'met qua', 'met moi', 'ap luc', 'duoi qua'],
+        triggers: ['ôm', 'ôm ôm', 'hug', 'vỗ về', 'an ủi', 'dỗ', 'dỗ đi', 'mệt quá', 'mệt mỏi', 'mệt xỉu', 'áp lực', 'đuối', 'đuối quá', 'ốm', 'bệnh rồi', 'stress'],
         fallbackIds: ['3ZnBrkqoaI2hq', 'od5H3PmEG5EVq', 'lrr9rHuoJOE0w'],
     },
     {
         topic: 'kiss',
         headline: 'Tâm trạng: Hôn gió 😘',
         query: 'cute blow kiss love',
-        triggers: ['hon', 'chut', 'kiss', 'moah', 'hun', 'chụt'],
+        triggers: ['hôn', 'hun', 'chụt', 'chụt chụt', 'kiss', 'moah', 'muah', 'mlem môi', 'thơm cái'],
         fallbackIds: ['G3va31oEEnIkM', 'bGm9FuBCGg4SY', 'zkppEMFvRX5FC'],
     },
     {
         topic: 'pout',
         headline: 'Tâm trạng: Hơi dỗi rồi nha 😤',
         query: 'cute pout angry cat couple',
-        triggers: ['doi', 'gian', 'tuc', 'ghet', 'khong them', 'bo di', 'xi', 'ke anh', 'ke em'],
+        triggers: ['dỗi', 'giận', 'giận rồi', 'tức', 'tức á', 'ghét', 'ghéc', 'ghét ghê', 'ghét ghê á', 'hong thèm', 'không thèm', 'khum thèm', 'hong chịu', 'không chịu', 'bo xì', 'nghỉ chơi', 'xí', 'hứ', 'hứ hứ', 'kệ anh', 'kệ em', 'bơ', 'seen không rep', 'ơ kìa', 'quạu', 'cọc'],
         fallbackIds: ['11tTNkNy1SdXGg', 'VbnUQpnihPSIgIXuZv', '3o7TKMt1VVNkHV2PaE'],
     },
     {
         topic: 'sorry',
         headline: 'Tâm trạng: Xin lỗi & Năn nỉ 🙏',
         query: 'cute sorry puppy eyes please',
-        triggers: ['xin loi', 'sorry', 'nan ni', 'tha loi', 'dung gian', 'biet loi', 'huhu xin'],
+        triggers: ['xin lỗi', 'xin lũi', 'xin nhỗi', 'sorry', 'sr', 'sory', 'năn nỉ', 'tha lỗi', 'đừng giận', 'đừng dỗi', 'hết giận chưa', 'biết lỗi', 'biết lũi'],
         fallbackIds: ['abZ5exGrse0W4', 'CT5Ye7uWthfdP', 'kI2hsFQVe0vN6'],
     },
     {
         topic: 'laugh',
         headline: 'Tâm trạng: Cười xỉu 😂',
         query: 'laughing funny cute meme',
-        triggers: ['haha', 'hihi', 'hehe', 'cuoi', 'mac cuoi', 'hai qua', 'xiu', 'lol', 'vui qua'],
+        triggers: ['haha', 'hihi', 'hehe', 'hêhê', 'hí hí', 'kaka', 'cười', 'cười ẻ', 'cười xỉu', 'cười bò', 'mắc cười', 'hài', 'hài quá', 'xỉu', 'xỉu ngang', 'xỉu up xỉu down', 'lol', 'lmao', 'vui quá', 'vui ghê', 'há há', 'ké ké'],
         fallbackIds: ['10JhviFuU2gWD6', 'ZqlvCTNHpqrio', '3oEjI6SIIHBdRxXI40'],
     },
     {
         topic: 'cry',
         headline: 'Tâm trạng: Tủi thân & Khóc nhè 😭',
         query: 'crying sad cute cat',
-        triggers: ['khoc', 'huhu', 'hic', 'buon', 'tui than', 'oan', 'dau long'],
+        triggers: ['khóc', 'huhu', 'hu hu', 'hic', 'hix', 'buồn', 'bùn', 'bùn quá', 'tủi', 'tủi thân', 'oan', 'đau lòng', 'rớt nước mắt', 'sad', 'tổn thương'],
         fallbackIds: ['OPU6wzx8JrHna', 'd2lcHJTG5Tscg', 'L95W4wv8nnb9K'],
     },
     {
         topic: 'sleep',
         headline: 'Lời chúc: Ngủ ngon nhé 🌙',
         query: 'cute good night sleepy',
-        triggers: ['ngu ngon', 'buon ngu', 'di ngu', 'kho', 'good night', 'g9', 'ngu day'],
+        triggers: ['ngủ', 'ngủ ngon', 'ngủ ngoan', 'buồn ngủ', 'bùn ngủ', 'đi ngủ', 'khò', 'khò khò', 'good night', 'g9', 'oáp', 'mơ đẹp'],
         fallbackIds: ['mguPrVJAnEHIY', '3o6fJ5LANL0x31R1Ic', 'l3M7smiKhkOcw'],
     },
     {
         topic: 'morning',
         headline: 'Lời chào: Buổi sáng tốt lành ☀️',
         query: 'cute good morning wave',
-        triggers: ['chao', 'buoi sang', 'good morning', 'hello', 'day chua', 'thuc day'],
+        triggers: ['chào', 'chào buổi sáng', 'buổi sáng', 'good morning', 'hello', 'hí lô', 'hí anh', 'hí em', 'dậy chưa', 'thức dậy', 'dậy đi'],
         fallbackIds: ['3oriO0OEd9QIDdllqo', 'C23cMUqoZdqMg', 'xT9IgG50Fb7Mi0prBC'],
     },
     {
         topic: 'food',
         headline: 'Chủ đề: Đói bụng & Ăn uống 🍜',
         query: 'hungry food cute eating',
-        triggers: ['doi', 'an gi', 'an com', 'tra sua', 'uong', 'them', 'ngon', 'bun', 'pho', 'ga ran', 'di an'],
+        triggers: ['đói', 'đói quá', 'đói xỉu', 'đói bụng', 'ăn gì', 'ăn cơm', 'ăn hong', 'măm', 'măm măm', 'mlem', 'trà sữa', 'uống', 'thèm', 'ngon', 'bún', 'phở', 'gà rán', 'đi ăn', 'lẩu'],
         fallbackIds: ['12uXi1GXBibALC', 'mlvseq9yvZhba', 'K4x1ZL36xWCf6'],
     },
     {
         topic: 'date',
         headline: 'Chủ đề: Hẹn hò & Đi chơi ✨',
         query: 'excited date night couple',
-        triggers: ['di choi', 'hen ho', 'xem phim', 'di dao', 'qua don', 'gap nhau', 'cuoi tuan'],
+        triggers: ['đi chơi', 'đi chơi hong', 'hẹn hò', 'hẹn hông', 'xem phim', 'đi dạo', 'qua đón', 'đón em', 'đón anh', 'gặp nhau', 'cuối tuần'],
         fallbackIds: ['26BRv0ThflsHCqDrG', 'l4pTdcifPZLpDjL1e', '3oEduSbSGpGaRX2Vri'],
     },
     {
         topic: 'shy',
         headline: 'Tâm trạng: Ngại ngùng & Đáng yêu 😳',
         query: 'cute shy blush love',
-        triggers: ['ngai', 'xau ho', 'do mat', 'dang yeu', 'cute', 'xinh', 'dep trai', 'khen'],
+        triggers: ['ngại', 'ngại quá', 'xấu hổ', 'đỏ mặt', 'đáng yêu', 'đáng iu', 'dễ thương', 'dễ thưn', 'cute', 'xinh', 'xinh quá', 'xinh xỉu', 'đẹp trai', 'khen', 'simp'],
         fallbackIds: ['eJT738HFSQDVS', '3oEduSbSGpGaRX2Vri', 'c76IJLufpNwSULPk77'],
     },
     {
         topic: 'cheer',
         headline: 'Cổ vũ: Cố lên & Okela 👍',
         query: 'thumbs up approve cute cat',
-        triggers: ['co len', 'cam on', 'thank', 'ok', 'oki', 'duoc', 'tuyet', 'gioi qua', 'chuc mung', 'uy tin'],
+        triggers: ['cố lên', 'cố lênn', 'cảm ơn', 'cám ơn', 'camon', 'thank', 'thanks', 'tks', 'ok', 'oke', 'oki', 'okie', 'okela', 'oce', 'được', 'tuyệt', 'giỏi', 'giỏi quá', 'chúc mừng', 'uy tín', 'đỉnh', 'đỉnh nóc', 'kịch trần', 'slay', 'xịn', 'mãi đỉnh', 'chốt'],
         fallbackIds: ['111ebonMs90YLu', '3oz8xIsloV7zOmt81G', 'l49JHLpRSLhecYEmI'],
+    },
+    {
+        topic: 'sigh',
+        headline: 'Tâm trạng: Thở dài 😮‍💨',
+        query: 'tired sigh cute cat',
+        triggers: ['haiz', 'haizz', 'hazz', 'haz', 'hầy', 'hầy da', 'thở dài', 'chán', 'chán quá', 'chán ghê', 'nản', 'hết cứu', 'toang', 'xu cà na', 'ét ô ét', 'bất lực', 'hmm', 'mệt'],
+        fallbackIds: [],
+    },
+    {
+        topic: 'wow',
+        headline: 'Cảm xúc: Ủa gì dạ 😳',
+        query: 'shocked surprised cute cat',
+        triggers: ['ủa', 'ủa alo', 'alo', 'hả', 'gì dạ', 'gì dợ', 'gì zậy', 'trời ơi', 'trời đất', 'u là trời', 'omg', 'wow', 'hết hồn', 'giật mình', 'thiệt hả', 'thật á', 'sốc'],
+        fallbackIds: [],
+    },
+    {
+        topic: 'bye',
+        headline: 'Lời chào: Bai bai 👋',
+        query: 'cute bye bye wave',
+        triggers: ['bye', 'bai', 'bai bai', 'bái bai', 'tạm biệt', 'pp', 'đi đây', 'gặp sau'],
+        fallbackIds: [],
     },
 ];
 
-const normalizeVi = (text: string): string =>
+const stripMarks = (text: string): string =>
+    text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
+
+// Gộp chữ kéo dài: "haizzzzz" -> "haiz", "xỉuuuu" -> "xỉu"
+const squash = (word: string): string => word.replace(/(.)\1+/g, '$1');
+
+const splitWords = (text: string): string[] =>
     text
         .toLowerCase()
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .replace(/đ/g, 'd')
-        .replace(/[^a-z0-9\s]/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
+        .normalize('NFC')
+        .split(/[^a-z0-9\u00c0-\u1ef9]+/)
+        .filter(Boolean);
 
 const buildFallbackThumbs = (rule: TopicRule): LoveGifThumb[] =>
     rule.fallbackIds.map((mediaId, idx) => ({
@@ -202,41 +214,88 @@ export const formatCommentPreviewText = (rawContent: string): string => {
     return parsed.isGif ? '🎞️ Đã gửi một ảnh GIF' : parsed.text;
 };
 
-// --- PHÂN TÍCH Ý ĐỊNH GIF (TƯƠNG TỰ analyzeGifIntent TRONG GlobalChatRoom.jsx) ---
-const matchRuleForText = (normText: string): TopicRule | null => {
-    if (!normText) return null;
-    const words = normText.split(' ');
-    const recentPhrase = words.slice(-4).join(' ');
+// --- PHÂN TÍCH Ý ĐỊNH GIF ---
+// Tiếng cười / khóc gõ liền, dài bao nhiêu cũng nhận
+const STRETCHY: [RegExp, string][] = [
+    [/^(k{2,}|(ha|hi|he|hê|hí|há|ka){2,}h?)$/, 'laugh'],
+    [/^(hu){2,}$/, 'cry'],
+];
 
-    let bestRule: TopicRule | null = null;
-    let bestScore = 0;
+// Mặt cười và emoji (bị mất khi tách từ nên phải dò trên chuỗi gốc)
+const EMOTICONS: [RegExp, string][] = [
+    [/[:=]\){2,}|😂|🤣/, 'laugh'],
+    [/[:=]\({1,}|😭|😢|🥲/, 'cry'],
+    [/<3|🥰|😍|❤|💕/, 'love'],
+    [/😘|😚/, 'kiss'],
+    [/🥺/, 'miss'],
+    [/😤|😠|😡/, 'pout'],
+    [/😴|🥱/, 'sleep'],
+];
 
-    for (const rule of COUPLE_TOPICS) {
-        let score = 0;
-        for (const trigger of rule.triggers) {
-            if (recentPhrase.includes(trigger)) {
-                score += trigger.length + 5;
-            } else if (normText.includes(trigger)) {
-                score += trigger.length;
-            }
+// Mỗi từ khóa được tách sẵn một lần; từ khóa dài xét trước ("buồn ngủ" thắng "buồn")
+const TRIGGERS = COUPLE_TOPICS.flatMap((rule) =>
+    rule.triggers.map((trigger) => ({ rule, words: splitWords(trigger).map(squash) })),
+).sort((a, b) => b.words.length - a.words.length);
+
+// Gõ có dấu thì phải đúng dấu ("đói" khác "dỗi"); gõ không dấu thì so bản không dấu
+const sameWord = (typed: string, trigger: string): boolean =>
+    typed === trigger ||
+    (typed === stripMarks(typed) && squash(typed) === squash(stripMarks(trigger)));
+
+const findRule = (topic: string) => COUPLE_TOPICS.find((r) => r.topic === topic) || null;
+
+const matchRuleForText = (rawText: string): TopicRule | null => {
+    const words = splitWords(rawText);
+    const scores = new Map<TopicRule, number>();
+    const add = (rule: TopicRule | null, points: number) => {
+        if (rule) scores.set(rule, (scores.get(rule) || 0) + points);
+    };
+
+    for (let i = 0; i < words.length; ) {
+        // Từ vừa gõ gần cuối câu được ưu tiên hơn
+        const recent = i >= words.length - 4 ? 5 : 0;
+
+        const stretchy = STRETCHY.find(([re]) => re.test(words[i]));
+        if (stretchy) {
+            add(findRule(stretchy[1]), 4 + recent);
+            i += 1;
+            continue;
         }
-        if (score > bestScore) {
-            bestScore = score;
-            bestRule = rule;
+
+        const hit = TRIGGERS.find((t) =>
+            t.words.every((w, k) => i + k < words.length && sameWord(squash(words[i + k]), w)),
+        );
+        if (hit) {
+            add(hit.rule, hit.words.join(' ').length + recent);
+            i += hit.words.length;
+        } else {
+            i += 1;
         }
     }
 
-    return bestRule;
+    for (const [re, topic] of EMOTICONS) {
+        if (re.test(rawText)) add(findRule(topic), 6);
+    }
+
+    let best: TopicRule | null = null;
+    let bestScore = 0;
+    scores.forEach((score, rule) => {
+        if (score > bestScore) {
+            best = rule;
+            bestScore = score;
+        }
+    });
+    return best;
 };
 
 export const analyzeLoveGifIntent = (
     rawInput: string,
     opts?: { context?: string[] },
 ): LoveGifIntent | null => {
-    const norm = normalizeVi(rawInput);
-    if (norm.length < 2) return null;
+    const clean = rawInput.trim();
+    if (clean.length < 2) return null;
 
-    const directRule = matchRuleForText(norm);
+    const directRule = matchRuleForText(clean);
     if (directRule) {
         return {
             topic: directRule.topic,
@@ -245,12 +304,13 @@ export const analyzeLoveGifIntent = (
         };
     }
 
-    // Nếu đang gõ câu trả lời ngắn (<= 3 từ) mà chưa rõ từ khóa, tham khảo câu người thương vừa nhắn
+    const words = splitWords(clean);
+
+    // Câu trả lời ngắn chưa rõ từ khóa: tham khảo câu người thương vừa nhắn
     const contextList = opts?.context || [];
-    if (norm.split(' ').length <= 3 && contextList.length > 0) {
+    if (words.length <= 3) {
         for (let i = contextList.length - 1; i >= 0; i -= 1) {
-            const ctxNorm = normalizeVi(contextList[i]);
-            const ctxRule = matchRuleForText(ctxNorm);
+            const ctxRule = matchRuleForText(contextList[i]);
             if (ctxRule) {
                 return {
                     topic: ctxRule.topic,
@@ -259,6 +319,11 @@ export const analyzeLoveGifIntent = (
                 };
             }
         }
+    }
+
+    // Câu ngắn lạ (từ lóng mới...): tìm thẳng bằng chính câu đó trên GIPHY
+    if (words.length >= 1 && words.length <= 4 && clean.length >= 3 && clean.length <= 30) {
+        return { topic: 'free', query: clean, headline: `GIF cho "${clean}"` };
     }
 
     return null;
@@ -306,7 +371,8 @@ export const learnLoveGif = async (
     topic: string | undefined,
     gif: LoveGifThumb,
 ): Promise<void> => {
-    if (!topic || !gif?.url) return;
+    // 'free' gom đủ loại câu khác nhau nên không học, tránh gợi ý lạc đề
+    if (!topic || topic === 'free' || !gif?.url) return;
     try {
         const map = await loadLearned();
         const bucket = { ...(map[topic] || {}) };
