@@ -249,6 +249,8 @@ function sanitizeRemoteRoomPayload(remote: any) {
 
   delete next.myProfile;
   delete next.partnerProfile;
+  delete next.themePreset;
+  delete next.colorMode;
 
   // Giữ lại giá trị null tường minh (khi một bên bấm "Xóa ảnh nền chung"), chỉ bỏ link hỏng/local
   if (next.heroWallpaperUri !== null && !isSyncableMediaUri(next.heroWallpaperUri)) {
@@ -608,8 +610,6 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
       profiles: cleanMembersById,
       myProfile: s.myProfile,
       partnerProfile: s.partnerProfile,
-      themePreset: s.themePreset,
-      colorMode: s.colorMode,
       counterStyle: s.counterStyle,
       countFromOne: s.countFromOne,
       enableHeroParticles: s.enableHeroParticles,
@@ -634,7 +634,6 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
       const {
         myProfile: _omitMy,
         partnerProfile: _omitPartner,
-        colorMode: _omitColorMode,
         ...serverSafePayload
       } = localPayload;
 
@@ -665,6 +664,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
     const privatePayload = {
       userId: s.activeUserId,
       appPinCode: s.appPinCode,
+      themePreset: s.themePreset,
       colorMode: s.colorMode,
       heartTapHaptics: s.socialPrefs.heartTapHaptics,
       geminiApiKey: s.geminiApiKey,
@@ -839,7 +839,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
           activeCoupleId: targetCoupleId || null,
           activePartnerId: hydratedPartnerId || null,
           membersById: nextMembersById,
-          themePreset: parsedRoom.themePreset || 'ROSE',
+          themePreset: parsedPrivate.themePreset || parsedRoom.themePreset || 'ROSE',
           colorMode: parsedPrivate.colorMode || parsedRoom.colorMode || 'LIGHT',
           counterStyle: parsedRoom.counterStyle || 'DAYS_ONLY',
           countFromOne: parsedRoom.countFromOne ?? true,
@@ -1132,7 +1132,6 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
           membersById: mergedMembers,
           heroWallpaperUri: nextHeroWallpaperUri,
           heroWallpaperUpdatedAt: nextHeroWallpaperUpdatedAt,
-          themePreset: sharedRoomPayload?.themePreset || state.themePreset,
           counterStyle: sharedRoomPayload?.counterStyle || state.counterStyle,
           countFromOne:
               typeof sharedRoomPayload?.countFromOne === 'boolean'
@@ -1226,14 +1225,14 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
 
     updateAppearance: async (patch) => {
       const hasWallpaperPatch = 'heroWallpaperUri' in patch;
-      const onlyColorMode =
-          'colorMode' in patch &&
-          Object.keys(patch).every((k) => k === 'colorMode');
+      const patchKeys = Object.keys(patch);
+      const localOnlyKeys = new Set(['colorMode', 'themePreset']);
+      const onlyPrivateAppearance =
+          patchKeys.length > 0 && patchKeys.every((k) => localOnlyKeys.has(k));
 
-      if (onlyColorMode) {
-        set((state) => ({ ...state, colorMode: patch.colorMode! }));
+      if (onlyPrivateAppearance) {
+        set((state) => ({ ...state, ...patch }));
         await persistPrivateUserState();
-        await persistSharedRoomState(false);
         return;
       }
 
@@ -1245,7 +1244,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
           ...(hasWallpaperPatch ? { heroWallpaperUpdatedAt: nowIso } : {}),
         }));
 
-        if ('colorMode' in patch) {
+        if ('colorMode' in patch || 'themePreset' in patch) {
           await persistPrivateUserState();
         }
 

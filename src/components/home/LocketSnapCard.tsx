@@ -1,5 +1,5 @@
 // src/components/home/LocketSnapCard.tsx
-import React, { memo, useMemo } from 'react';
+import React, { memo, useEffect, useMemo, useState } from 'react';
 import { View, Text, Image, Pressable, StyleSheet, useWindowDimensions } from 'react-native';
 import { ThemeColors } from '../../constants/theme';
 import { useSettingsStore } from '../../store/useSettingsStore';
@@ -45,8 +45,9 @@ const LocketSnapCardInner: React.FC<LocketSnapCardProps> = ({
                                                               onOpenComments,
                                                             }) => {
   const { width: screenWidth } = useWindowDimensions();
-  const { myProfile, partnerProfile } = useSettingsStore();
+  const { myProfile, partnerProfile, membersById } = useSettingsStore();
   const maxVisibleChips = getResponsiveMaxVisibleChips(screenWidth);
+  const [avatarError, setAvatarError] = useState(false);
 
   const total = snap.reactions.length;
   const canDelete = canDeleteSnap(snap, viewerId);
@@ -55,6 +56,52 @@ const LocketSnapCardInner: React.FC<LocketSnapCardProps> = ({
   const hiddenKinds = summary.length - visibleChips.length;
 
   const cleanViewerId = viewerId ? String(viewerId).trim() : '';
+  const cleanOwnerId = snap.ownerId ? String(snap.ownerId).trim() : '';
+
+  // Lấy ảnh đại diện tương ứng từ HeroCard (myProfile / partnerProfile)
+  const senderAvatarUri = useMemo(() => {
+    if (cleanOwnerId && cleanViewerId) {
+      if (cleanOwnerId === cleanViewerId) {
+        return myProfile.avatarUri || null;
+      }
+      return (
+          partnerProfile.avatarUri ||
+          membersById?.[cleanOwnerId]?.avatarUri ||
+          (snap as any).senderAvatarUri ||
+          null
+      );
+    }
+
+    const cleanSender = snap.senderName?.trim().toLowerCase() || '';
+    const myNick = myProfile.nickname?.trim().toLowerCase() || '';
+    const partnerNick = partnerProfile.nickname?.trim().toLowerCase() || '';
+
+    if (cleanSender && myNick && cleanSender === myNick) {
+      return myProfile.avatarUri || null;
+    }
+    if (cleanSender && partnerNick && cleanSender === partnerNick) {
+      return partnerProfile.avatarUri || null;
+    }
+
+    return (
+        (cleanOwnerId ? membersById?.[cleanOwnerId]?.avatarUri : null) ||
+        (snap as any).senderAvatarUri ||
+        null
+    );
+  }, [
+    cleanOwnerId,
+    cleanViewerId,
+    myProfile.avatarUri,
+    myProfile.nickname,
+    partnerProfile.avatarUri,
+    partnerProfile.nickname,
+    membersById,
+    snap,
+  ]);
+
+  useEffect(() => {
+    setAvatarError(false);
+  }, [senderAvatarUri]);
 
   return (
       <View
@@ -66,10 +113,26 @@ const LocketSnapCardInner: React.FC<LocketSnapCardProps> = ({
         {/* HEADER: NGƯỜI ĐĂNG + TRẠNG THÁI */}
         <View style={styles.header}>
           <View style={styles.headerLeft}>
-            <View style={[styles.senderBadge, { backgroundColor: colors.primaryContainer }]}>
-              <Text style={{ fontSize: 12, fontWeight: '800', color: colors.onPrimaryContainer }}>
-                {snap.senderName.slice(0, 1).toUpperCase()}
-              </Text>
+            <View
+                style={[
+                  styles.senderBadge,
+                  {
+                    backgroundColor: colors.primaryContainer,
+                    borderColor: colors.borderSubtle,
+                  },
+                ]}
+            >
+              {senderAvatarUri && !avatarError ? (
+                  <Image
+                      source={{ uri: senderAvatarUri }}
+                      style={styles.senderAvatarImg}
+                      onError={() => setAvatarError(true)}
+                  />
+              ) : (
+                  <Text style={{ fontSize: 12, fontWeight: '800', color: colors.onPrimaryContainer }}>
+                    {snap.senderName.slice(0, 1).toUpperCase()}
+                  </Text>
+              )}
             </View>
             <View style={{ flex: 1 }}>
               <View style={styles.nameRow}>
@@ -123,7 +186,7 @@ const LocketSnapCardInner: React.FC<LocketSnapCardProps> = ({
           {Boolean(snap.stampBadge) && (
               <View style={styles.overlayStamp}>
                 <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '700' }}>
-                   {snap.stampBadge}
+                  {snap.stampBadge}
                 </Text>
               </View>
           )}
@@ -289,8 +352,14 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 17,
+    borderWidth: 1,
     justifyContent: 'center',
     alignItems: 'center',
+    overflow: 'hidden',
+  },
+  senderAvatarImg: {
+    width: '100%',
+    height: '100%',
   },
   statusPill: {
     paddingHorizontal: 8,

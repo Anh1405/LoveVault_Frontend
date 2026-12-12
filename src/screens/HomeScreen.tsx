@@ -7,6 +7,7 @@ import { useRealtimeDailyQA } from '../hooks/useRealtimeDailyQA';
 import { DailyQASection } from '../components/home/DailyQASection';
 import { LocketSnapCard, LocketCommentItem } from '../components/home/LocketSnapCard';
 import { LocketCommentSheet } from '../components/home/LocketCommentSheet';
+import { useProfiles } from '../store/useAliasStore';
 import {
     View,
     Text,
@@ -219,8 +220,6 @@ export const HomeScreen = () => {
     const {
         themePreset,
         colorMode,
-        myProfile,
-        partnerProfile,
         isAppLocked,
         hydrateSettings,
         pullSharedRoomSettingsFromServer,
@@ -234,7 +233,7 @@ export const HomeScreen = () => {
         momoFund,
         recordMomoContribution,
     } = useSettingsStore();
-
+    const { myProfile, partnerProfile } = useProfiles();
     const anniversaryCacheKey = React.useMemo(
         () => getAnniversaryCacheKey(coupleId, currentUserId),
         [coupleId, currentUserId],
@@ -686,7 +685,6 @@ export const HomeScreen = () => {
                 sharedRoomPayload: {
                     membersById: useSettingsStore.getState().membersById,
                     heroWallpaperUri: parsed.heroWallpaperUri,
-                    themePreset: parsed.themePreset,
                     loveCoupons: parsed.loveCoupons,
                     momoFund: parsed.momoFund,
                     streakDays: parsed.streakDays,
@@ -935,6 +933,7 @@ export const HomeScreen = () => {
     }, [coupleId, pullSharedRoomSettingsFromServer]);
 
     const exportBackupJson = async () => {
+        const raw = useSettingsStore.getState();
         return JSON.stringify(
             {
                 exportedAt: new Date().toISOString(),
@@ -942,10 +941,9 @@ export const HomeScreen = () => {
                 coupleId,
                 anniversaryDate: effectiveAnniversaryIso,
                 heroWallpaperUri,
-                themePreset,
                 membersById,
-                myProfile: { ...myProfile, userId: currentUserId },
-                partnerProfile,
+                myProfile: { ...raw.myProfile, userId: currentUserId },
+                partnerProfile: raw.partnerProfile,
                 loveCoupons,
                 momoFund,
                 streakDays,
