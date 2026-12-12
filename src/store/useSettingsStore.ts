@@ -86,6 +86,8 @@ export interface MomoFundConfig {
   holderPhone: string;
   holderName: string;
   momoPaymentLink: string;
+  qrBankBin?: string;      // <-- THÊM DÒNG NÀY (mặc định '971025' là ví MoMo)
+  qrAccountName?: string;  // <-- THÊM DÒNG NÀY (tên chủ quỹ in hoa không dấu)
   quickAmounts: number[];
   contributions: MomoContributionLog[];
 }
@@ -351,6 +353,8 @@ const DEFAULT_MOMO_FUND: MomoFundConfig = {
   holderPhone: '',
   holderName: 'Quỹ chung hai đứa',
   momoPaymentLink: '',
+  qrBankBin: '971025',     // <-- THÊM DÒNG NÀY
+  qrAccountName: '',       // <-- THÊM DÒNG NÀY
   quickAmounts: [50000, 100000, 200000, 500000],
   contributions: [],
 };

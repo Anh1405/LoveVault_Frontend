@@ -1,6 +1,7 @@
 // src/components/home/modals/SettingsModal.tsx
 import React, { useState, useEffect, useRef } from 'react';
 import { registerWebPushForCurrentDevice } from '../../../services/webPushService';
+import { decodeQrImageOnWeb, buildDynamicMomoQrUrl } from '../../../utils/momoVietQr';
 import {
   View,
   Text,
@@ -148,7 +149,9 @@ export const SettingsModal: React.FC<{
   const [momoHolder, setMomoHolder] = useState(momoFund?.holderName || 'Quỹ chung hai đứa');
   const [momoLink, setMomoLink] = useState(momoFund?.momoPaymentLink || '');
   const [savingMomo, setSavingMomo] = useState(false);
-
+  const [qrBankBin, setQrBankBin] = useState(momoFund?.qrBankBin || '971025');
+  const [qrAccountName, setQrAccountName] = useState(momoFund?.qrAccountName || '');
+  const [decodingQr, setDecodingQr] = useState(false);
   const [activatingPush, setActivatingPush] = useState(false);
   const [pinInput, setPinInput] = useState('');
   const [deletingAccount, setDeletingAccount] = useState(false);
@@ -157,6 +160,8 @@ export const SettingsModal: React.FC<{
   const wasVisibleRef = useRef(false);
   useEffect(() => {
     if (visible && !wasVisibleRef.current) {
+      setQrBankBin(momoFund?.qrBankBin || '971025');
+      setQrAccountName(momoFund?.qrAccountName || '');
       setEditFullName(user?.fullName || myProfile.nickname || '');
       setEditMyNickname(myProfile.nickname || '');
       setEditPartnerNickname(partnerProfile.nickname || '');
@@ -312,7 +317,46 @@ export const SettingsModal: React.FC<{
       setChangingPassword(false);
     }
   };
+  const handlePickMomoQrImage = async () => {
+    if (decodingQr) return;
+    setDecodingQr(true);
+    try {
+      const base64Uri = await pickImageAsBase64(800);
+      if (!base64Uri) return;
 
+      const parsed = await decodeQrImageOnWeb(base64Uri);
+      if (!parsed) {
+        showAlert(
+            'Chưa đọc được tự động',
+            'Trình duyệt chưa giải mã được ảnh QR này. Bạn chỉ cần nhập trực tiếp SĐT MoMo giữ quỹ và Tên chủ quỹ bên dưới — hệ thống vẫn tự tạo mã QR chuyển tiền động cho bạn!',
+        );
+        return;
+      }
+
+      const nextHolderName = parsed.accountName || momoHolder.trim() || 'Quỹ chung hai đứa';
+      setMomoPhone(parsed.accountNo);
+      setMomoHolder(nextHolderName);
+      setQrBankBin(parsed.bankBin);
+      setQrAccountName(parsed.accountName);
+
+      await updateMomoFund({
+        ...momoFund,
+        enabled: true,
+        holderPhone: parsed.accountNo,
+        holderName: nextHolderName,
+        qrBankBin: parsed.bankBin,
+        qrAccountName: parsed.accountName,
+      });
+
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      showAlert(
+          'Đã nhận diện QR MoMo',
+          `Tài khoản nhận quỹ: ${parsed.accountNo} (${parsed.accountName || nextHolderName}). Cả hai bạn trong phòng đã có thể quét QR theo từng mức tiền!`,
+      );
+    } finally {
+      setDecodingQr(false);
+    }
+  };
   const handleSaveMomoConfig = async () => {
     if (savingMomo) return;
     const cleanedPhone = momoPhone.replace(/[^0-9]/g, '');
@@ -329,12 +373,14 @@ export const SettingsModal: React.FC<{
     setSavingMomo(true);
     try {
       await updateMomoFund({
-        ...(momoFund as any),
+        ...momoFund,
         enabled: momoEnabled,
         holderPhone: cleanedPhone,
         holderName: momoHolder.trim() || 'Quỹ chung hai đứa',
         momoPaymentLink: cleanedLink,
-      } as any);
+        qrBankBin: qrBankBin || '971025',
+        qrAccountName: qrAccountName.trim().toUpperCase(),
+      });
       setMomoPhone(cleanedPhone);
       setMomoLink(cleanedLink);
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
@@ -886,7 +932,68 @@ export const SettingsModal: React.FC<{
                     />
                   </View>
                 </View>
+                <Pressable
+                    style={[
+                      styles.secondaryBtn,
+                      {
+                        backgroundColor: '#FFF0F6',
+                        borderWidth: 1,
+                        borderColor: '#F472B6',
+                        marginBottom: 12,
+                        alignSelf: 'stretch',
+                        opacity: decodingQr ? 0.7 : 1,
+                      },
+                    ]}
+                    disabled={decodingQr}
+                    onPress={() => void handlePickMomoQrImage()}
+                >
+                  {decodingQr ? (
+                      <ActivityIndicator size="small" color="#A50064" />
+                  ) : (
+                      <Text style={{ color: '#A50064', fontWeight: '700', fontSize: 12 }}>
+                        📷 Tải ảnh QR MoMo để lấy thông tin quỹ tự động
+                      </Text>
+                  )}
+                </Pressable>
 
+                {Boolean(momoPhone) && (
+                    <View
+                        style={{
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          gap: 10,
+                          backgroundColor: '#FFF0F6',
+                          padding: 10,
+                          borderRadius: 12,
+                          marginBottom: 10,
+                        }}
+                    >
+                      <Image
+                          source={{
+                            uri: buildDynamicMomoQrUrl({
+                              bankBin: qrBankBin || '971025',
+                              accountNo: momoPhone,
+                              accountName: qrAccountName || momoHolder,
+                              amount: 0,
+                              note: 'Quy chung LoveVault',
+                            }),
+                          }}
+                          style={{ width: 64, height: 64, borderRadius: 8, backgroundColor: '#FFFFFF' }}
+                          resizeMode="contain"
+                      />
+                      <View style={{ flex: 1 }}>
+                        <Text style={{ fontSize: 11, fontWeight: '800', color: '#A50064' }}>
+                          MÃ QR QUỸ CHUNG ĐANG HOẠT ĐỘNG
+                        </Text>
+                        <Text style={{ fontSize: 12, color: '#1E293B', fontWeight: '600', marginTop: 2 }}>
+                          {qrAccountName || momoHolder} • {momoPhone}
+                        </Text>
+                        <Text style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>
+                          Hỗ trợ quét từ MoMo & mọi app Ngân hàng
+                        </Text>
+                      </View>
+                    </View>
+                )}
                 {momoEnabled ? (
                     <View style={{ marginTop: 12 }}>
                       <View
