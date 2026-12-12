@@ -123,7 +123,7 @@ const LocketSnapCardInner: React.FC<LocketSnapCardProps> = ({
           {Boolean(snap.stampBadge) && (
               <View style={styles.overlayStamp}>
                 <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '700' }}>
-                  📌 {snap.stampBadge}
+                   {snap.stampBadge}
                 </Text>
               </View>
           )}

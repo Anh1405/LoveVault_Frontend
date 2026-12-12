@@ -879,9 +879,11 @@ export const LocketCommentSheet: React.FC<LocketCommentSheetProps> = ({
                             ]}
                             value={draft}
                             onChangeText={handleChangeDraft}
-                            placeholder="Viết bình luận"
+                            placeholder="Viết bình luận..."
                             placeholderTextColor={colors.textSecondary}
                             multiline
+                            numberOfLines={1}
+                            textAlignVertical="center"
                             blurOnSubmit={false}
                             maxLength={500}
                             onSubmitEditing={() => {
@@ -1041,34 +1043,39 @@ const styles = StyleSheet.create({
     },
     gifCredit: { fontSize: 9, textAlign: 'right', marginTop: 3 },
     gifBtn: {
-        height: 40,
-        width: 44,
-        borderRadius: 20,
+        height: 36,
+        width: 42,
+        borderRadius: 18,
         justifyContent: 'center',
         alignItems: 'center',
+        flexShrink: 0,
     },
     inputBar: {
         flexDirection: 'row',
         alignItems: 'flex-end',
-        gap: 8,
-        paddingHorizontal: 12,
+        gap: 6,
+        paddingHorizontal: 10,
         paddingTop: 8,
         borderTopWidth: StyleSheet.hairlineWidth,
     },
     input: {
         flex: 1,
-        minHeight: 40,
-        maxHeight: 100,
-        borderRadius: 20,
-        paddingHorizontal: 14,
-        paddingVertical: 9,
-        fontSize: 16,
+        minWidth: 0,
+        minHeight: 36,
+        maxHeight: 84,
+        borderRadius: 18,
+        paddingHorizontal: 12,
+        paddingTop: Platform.OS === 'ios' ? 9 : Platform.OS === 'web' ? 8 : 6,
+        paddingBottom: Platform.OS === 'ios' ? 9 : Platform.OS === 'web' ? 8 : 6,
+        fontSize: Platform.OS === 'web' ? 16 : 14,
+        lineHeight: Platform.OS === 'web' ? 20 : 18,
     },
     sendBtn: {
-        height: 40,
-        paddingHorizontal: 16,
-        borderRadius: 20,
+        height: 36,
+        paddingHorizontal: 14,
+        borderRadius: 18,
         justifyContent: 'center',
         alignItems: 'center',
+        flexShrink: 0,
     },
 });

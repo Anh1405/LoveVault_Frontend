@@ -36,7 +36,61 @@ interface ChamberParticle {
 }
 
 const MILESTONE_TARGETS = [30, 50, 100, 200, 300, 365, 500, 730, 1000, 1500, 2000, 3650];
+const OnlinePulseDot: React.FC<{ ringColor: string; reduceMotion: boolean }> = ({
+                                                                                  ringColor,
+                                                                                  reduceMotion,
+                                                                                }) => {
+  const pulse = useRef(new Animated.Value(0)).current;
 
+  useEffect(() => {
+    if (reduceMotion) {
+      pulse.setValue(0);
+      return;
+    }
+
+    const loop = Animated.loop(
+        Animated.sequence([
+          Animated.timing(pulse, {
+            toValue: 1,
+            duration: 1600,
+            easing: Easing.out(Easing.cubic),
+            useNativeDriver: true,
+          }),
+          Animated.delay(500),
+        ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [pulse, reduceMotion]);
+
+  const haloScale = pulse.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.9, 1.9],
+  });
+  const haloOpacity = pulse.interpolate({
+    inputRange: [0, 0.25, 1],
+    outputRange: [0.65, 0.45, 0],
+  });
+
+  return (
+      <View style={styles.onlineDotWrap} pointerEvents="none">
+        {!reduceMotion && (
+            <Animated.View
+                style={[
+                  styles.onlineDotHalo,
+                  {
+                    opacity: haloOpacity,
+                    transform: [{ scale: haloScale }],
+                  },
+                ]}
+            />
+        )}
+        <View style={[styles.onlineGreenDot, { borderColor: ringColor }]}>
+          <View style={styles.onlineDotGloss} />
+        </View>
+      </View>
+  );
+};
 export const CoupleHeroCard: React.FC<CoupleHeroCardProps> = ({
   colors,
   anniversaryIso,
@@ -281,7 +335,12 @@ export const CoupleHeroCard: React.FC<CoupleHeroCardProps> = ({
                 </Text>
               )}
             </View>
-            {socialPrefs.activeStatusOnline && <View style={styles.onlineGreenDot} />}
+            {socialPrefs.activeStatusOnline && (
+                <OnlinePulseDot
+                    ringColor={hasWallpaper ? 'rgba(15, 23, 42, 0.85)' : colors.surface}
+                    reduceMotion={systemReduceMotion}
+                />
+            )}
             <View style={[styles.moodBadge, { backgroundColor: colors.surface }]}>
               <Text style={styles.moodEmojiText}>{myProfile.moodEmoji}</Text>
             </View>
@@ -604,16 +663,48 @@ const styles = StyleSheet.create({
   },
   avatarImage: { width: '100%', height: '100%' },
   avatarInitial: { fontSize: 19, fontWeight: '700' },
-  onlineGreenDot: {
+  onlineDotWrap: {
     position: 'absolute',
-    top: 2,
-    right: 2,
-    width: 11,
-    height: 11,
+    top: 1,
+    right: 1,
+    width: 16,
+    height: 16,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  onlineDotHalo: {
+    position: 'absolute',
+    width: 12,
+    height: 12,
     borderRadius: 6,
-    backgroundColor: '#22C55E',
-    borderWidth: 2,
-    borderColor: '#FFFFFF',
+    backgroundColor: 'rgba(16, 185, 129, 0.45)',
+  },
+  onlineGreenDot: {
+    width: 13,
+    height: 13,
+    borderRadius: 6.5,
+    backgroundColor: '#10B981',
+    borderWidth: 2.2,
+    justifyContent: 'flex-start',
+    alignItems: 'flex-start',
+    paddingTop: 1.5,
+    paddingLeft: 1.5,
+    ...Platform.select({
+      ios: {
+        shadowColor: '#10B981',
+        shadowOffset: { width: 0, height: 0 },
+        shadowOpacity: 0.65,
+        shadowRadius: 4,
+      },
+      android: { elevation: 3 },
+      web: { boxShadow: '0 0 8px rgba(16, 185, 129, 0.65)' } as any,
+    }),
+  },
+  onlineDotGloss: {
+    width: 3,
+    height: 3,
+    borderRadius: 1.5,
+    backgroundColor: 'rgba(255, 255, 255, 0.72)',
   },
   moodBadge: {
     position: 'absolute',
