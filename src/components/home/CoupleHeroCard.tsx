@@ -54,7 +54,7 @@ const OnlinePulseDot: React.FC<{ ringColor: string; reduceMotion: boolean }> = (
             toValue: 1,
             duration: 1600,
             easing: Easing.out(Easing.cubic),
-            useNativeDriver: true,
+            useNativeDriver: Platform.OS !== 'web',
           }),
           Animated.delay(500),
         ]),
@@ -337,7 +337,7 @@ export const CoupleHeroCard: React.FC<CoupleHeroCardProps> = ({
             </View>
             {socialPrefs.activeStatusOnline && (
                 <OnlinePulseDot
-                    ringColor={hasWallpaper ? 'rgba(15, 23, 42, 0.85)' : colors.surface}
+                    ringColor={hasWallpaper ? '#FFFFFF' : colors.surface}
                     reduceMotion={systemReduceMotion}
                 />
             )}
@@ -435,7 +435,12 @@ export const CoupleHeroCard: React.FC<CoupleHeroCardProps> = ({
                 </Text>
               )}
             </View>
-            {socialPrefs.activeStatusOnline && <View style={styles.onlineGreenDot} />}
+            {socialPrefs.activeStatusOnline && (
+                <OnlinePulseDot
+                    ringColor={hasWallpaper ? '#FFFFFF' : colors.surface}
+                    reduceMotion={systemReduceMotion}
+                />
+            )}
             <View style={[styles.moodBadge, { backgroundColor: colors.surface }]}>
               <Text style={styles.moodEmojiText}>{partnerProfile.moodEmoji}</Text>
             </View>
@@ -667,10 +672,11 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 1,
     right: 1,
-    width: 16,
-    height: 16,
+    width: 18,
+    height: 18,
     justifyContent: 'center',
     alignItems: 'center',
+    zIndex: 5,
   },
   onlineDotHalo: {
     position: 'absolute',
@@ -680,31 +686,31 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(16, 185, 129, 0.45)',
   },
   onlineGreenDot: {
-    width: 13,
-    height: 13,
-    borderRadius: 6.5,
+    width: 12,
+    height: 12,
+    borderRadius: 6,
     backgroundColor: '#10B981',
-    borderWidth: 2.2,
-    justifyContent: 'flex-start',
-    alignItems: 'flex-start',
-    paddingTop: 1.5,
-    paddingLeft: 1.5,
+    borderWidth: 2,
+    overflow: 'hidden',
     ...Platform.select({
       ios: {
         shadowColor: '#10B981',
         shadowOffset: { width: 0, height: 0 },
-        shadowOpacity: 0.65,
+        shadowOpacity: 0.6,
         shadowRadius: 4,
       },
       android: { elevation: 3 },
-      web: { boxShadow: '0 0 8px rgba(16, 185, 129, 0.65)' } as any,
+      web: { boxShadow: '0 0 8px rgba(16, 185, 129, 0.7)' } as any,
     }),
   },
   onlineDotGloss: {
-    width: 3,
-    height: 3,
-    borderRadius: 1.5,
-    backgroundColor: 'rgba(255, 255, 255, 0.72)',
+    position: 'absolute',
+    top: 1.5,
+    left: 1.5,
+    width: 2.5,
+    height: 2.5,
+    borderRadius: 1.25,
+    backgroundColor: 'rgba(255, 255, 255, 0.78)',
   },
   moodBadge: {
     position: 'absolute',
