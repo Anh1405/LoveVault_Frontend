@@ -359,9 +359,16 @@ export const SettingsModal: React.FC<{
   };
   const handleSaveMomoConfig = async () => {
     if (savingMomo) return;
-    const cleanedPhone = momoPhone.replace(/[^0-9]/g, '');
-    if (cleanedPhone && (cleanedPhone.length < 9 || cleanedPhone.length > 11)) {
-      showAlert('Số điện thoại chưa hợp lệ', 'Số điện thoại MoMo cần có từ 9 đến 11 chữ số.');
+    // Cho phép cả SĐT (9-11 số) lẫn mã tài khoản ảo VietQR của MoMo (VD: PSG2624411300000017)
+    const cleanedAccount = momoPhone.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+    const isPhoneNumber = /^[0-9]{9,11}$/.test(cleanedAccount);
+    const isVirtualAccount = /^[A-Z0-9]{6,25}$/.test(cleanedAccount);
+
+    if (cleanedAccount && !isPhoneNumber && !isVirtualAccount) {
+      showAlert(
+          'Thông tin quỹ chưa hợp lệ',
+          'Vui lòng nhập SĐT MoMo (9–11 số) hoặc tải ảnh QR MoMo để lấy mã tài khoản nhận quỹ.',
+      );
       return;
     }
 
@@ -375,13 +382,13 @@ export const SettingsModal: React.FC<{
       await updateMomoFund({
         ...momoFund,
         enabled: momoEnabled,
-        holderPhone: cleanedPhone,
+        holderPhone: cleanedAccount,
         holderName: momoHolder.trim() || 'Quỹ chung hai đứa',
         momoPaymentLink: cleanedLink,
         qrBankBin: qrBankBin || '971025',
         qrAccountName: qrAccountName.trim().toUpperCase(),
       });
-      setMomoPhone(cleanedPhone);
+      setMomoPhone(cleanedAccount);
       setMomoLink(cleanedLink);
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       showAlert('Đã lưu cấu hình MoMo', 'Thông tin Quỹ chung MoMo của phòng đã được cập nhật.');
@@ -1007,7 +1014,7 @@ export const SettingsModal: React.FC<{
                               style={[styles.fieldLabel, { color: colors.textSecondary }]}
                               numberOfLines={1}
                           >
-                            SĐT MoMo giữ quỹ
+                            SĐT / Mã QR MoMo
                           </Text>
                           <TextInput
                               style={[
@@ -1015,10 +1022,12 @@ export const SettingsModal: React.FC<{
                                 { borderColor: colors.outline, color: colors.textPrimary },
                               ]}
                               value={momoPhone}
-                              onChangeText={(txt) => setMomoPhone(txt.replace(/[^0-9]/g, ''))}
-                              keyboardType="phone-pad"
-                              maxLength={11}
-                              placeholder="0901234567"
+                              onChangeText={(txt) =>
+                                  setMomoPhone(txt.replace(/[^a-zA-Z0-9]/g, '').toUpperCase())
+                              }
+                              autoCapitalize="characters"
+                              maxLength={25}
+                              placeholder="0901234567 hoặc PSG..."
                               placeholderTextColor={colors.textSecondary}
                           />
                         </View>

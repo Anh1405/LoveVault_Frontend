@@ -1,6 +1,6 @@
 // src/utils/momoVietQr.ts
 import { Platform } from 'react-native';
-
+import jsQR from 'jsqr';
 export interface ParsedQrRecipient {
     bankBin: string;      // '971025' là mã BIN chuẩn VietQR của ví MoMo
     accountNo: string;    // SĐT MoMo hoặc số tài khoản nhận quỹ
@@ -77,6 +77,7 @@ export const decodeQrImageOnWeb = async (imageUri: string): Promise<ParsedQrReci
         img.crossOrigin = 'anonymous';
         img.onload = async () => {
             try {
+                // 1. Ưu tiên dùng BarcodeDetector có sẵn (Chrome / Edge / Android)
                 if ('BarcodeDetector' in window) {
                     const detector = new (window as any).BarcodeDetector({ formats: ['qr_code'] });
                     const codes = await detector.detect(img);
@@ -85,8 +86,23 @@ export const decodeQrImageOnWeb = async (imageUri: string): Promise<ParsedQrReci
                         return;
                     }
                 }
+
+                // 2. Fallback bằng jsQR cho Safari iOS & Firefox
+                const canvas = document.createElement('canvas');
+                canvas.width = img.naturalWidth || img.width;
+                canvas.height = img.naturalHeight || img.height;
+                const ctx = canvas.getContext('2d');
+                if (ctx && canvas.width > 0 && canvas.height > 0) {
+                    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                    const code = jsQR(imageData.data, canvas.width, canvas.height);
+                    if (code?.data) {
+                        resolve(parseMomoOrBankQrPayload(code.data));
+                        return;
+                    }
+                }
             } catch {
-                // Bỏ qua nếu trình duyệt không hỗ trợ BarcodeDetector
+                // Bỏ qua nếu ảnh lỗi
             }
             resolve(null);
         };

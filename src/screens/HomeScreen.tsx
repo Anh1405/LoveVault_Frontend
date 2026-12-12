@@ -766,10 +766,11 @@ export const HomeScreen = () => {
                 : false;
 
             const rawLink = momoFund.momoPaymentLink?.trim() || '';
+            const isPhoneOnly = /^[0-9]{9,11}$/.test(momoFund.holderPhone?.trim() || '');
             if (Platform.OS === 'web') {
                 const webTargetUrl = /^https?:\/\//i.test(rawLink)
                     ? rawLink
-                    : momoFund.holderPhone
+                    : isPhoneOnly
                         ? `https://me.momo.vn/${encodeURIComponent(momoFund.holderPhone.trim())}`
                         : '';
                 if (webTargetUrl && typeof window !== 'undefined') {
