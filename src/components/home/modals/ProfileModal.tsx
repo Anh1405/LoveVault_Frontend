@@ -592,7 +592,19 @@ export const ProfileModal: React.FC<{
     borderBottomRightRadius: isLargeScreen ? 24 : 0,
     marginBottom: isLargeScreen ? 20 : 0,
   };
+  const pickerMaxDate = useMemo(() => new Date(), [pickingTarget]);
 
+  const pickerValue = useMemo(() => {
+    const activeTarget = pickingTarget || lastPickingTargetRef.current;
+    const iso = activeTarget === 'PARTNER' ? partnerBirthIso : myBirthIso;
+    if (iso) {
+      const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
+      if (match) {
+        return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+      }
+    }
+    return new Date(2002, 0, 1);
+  }, [pickingTarget, myBirthIso, partnerBirthIso]);
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <KeyboardAvoidingView
@@ -894,35 +906,27 @@ export const ProfileModal: React.FC<{
                 </View>
 
                 <DateTimeField
-                  visible={pickingTarget !== null}
-                  mode="date"
-                  title={
-                    pickingTarget === 'PARTNER'
-                      ? 'Chọn ngày sinh người thương'
-                      : 'Chọn ngày sinh của bạn'
-                  }
-                  colors={colors}
-                  maximumDate={new Date()}
-                  value={(() => {
-                    const activeTarget = pickingTarget || lastPickingTargetRef.current;
-                    const iso = activeTarget === 'PARTNER' ? partnerBirthIso : myBirthIso;
-                    if (iso) {
-                      const [y, m, d] = iso.split('-').map(Number);
-                      if (y && m && d) return new Date(y, m - 1, d);
+                    visible={pickingTarget !== null}
+                    mode="date"
+                    title={
+                      pickingTarget === 'PARTNER'
+                          ? 'Chọn ngày sinh người thương'
+                          : 'Chọn ngày sinh của bạn'
                     }
-                    return new Date(2002, 0, 1);
-                  })()}
-                  onChange={(selected) => {
-                    isDirtyRef.current = true;
-                    const iso = toIsoDate(selected);
-                    const target = pickingTarget || lastPickingTargetRef.current;
-                    if (target === 'ME') {
-                      setMyBirthIso(iso);
-                    } else if (target === 'PARTNER') {
-                      setPartnerBirthIso(iso);
-                    }
-                  }}
-                  onClose={() => setPickingTarget(null)}
+                    colors={colors}
+                    maximumDate={pickerMaxDate}
+                    value={pickerValue}
+                    onChange={(selected) => {
+                      isDirtyRef.current = true;
+                      const iso = toIsoDate(selected);
+                      const target = pickingTarget || lastPickingTargetRef.current;
+                      if (target === 'ME') {
+                        setMyBirthIso(iso);
+                      } else if (target === 'PARTNER') {
+                        setPartnerBirthIso(iso);
+                      }
+                    }}
+                    onClose={() => setPickingTarget(null)}
                 />
 
                 <Text style={[styles.helperNote, { color: colors.textSecondary }]}>
@@ -1149,7 +1153,6 @@ export const ProfileModal: React.FC<{
                     const isMine = couponOwnerFilter === 'MINE';
                     const isPending = cp.status === 'PENDING_APPROVAL';
                     const isUsed = cp.status === 'USED' || cp.used;
-
                     return (
                       <View
                         key={cp.id}
