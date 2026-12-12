@@ -251,6 +251,19 @@ const stripVietnameseAccents = (str: string): string =>
         .replace(/\s+/g, ' ')
         .trim();
 
+const BANK_CODE_BY_BIN: Record<string, string> = {
+    '971025': 'momo',
+    '970422': 'mb',
+    '970436': 'vcb',
+    '970407': 'tcb',
+    '970418': 'bidv',
+    '970416': 'acb',
+    '970423': 'tpb',
+    '970432': 'vpb',
+    '970415': 'icb',
+    '970448': 'ocb',
+};
+
 const openVietQrBankingApp = async (params: {
     appCode: string;
     bankBin?: string;
@@ -258,29 +271,29 @@ const openVietQrBankingApp = async (params: {
     amount: number;
     note?: string;
 }) => {
-    const bin = (params.bankBin || '971025').trim();
-    const acc = params.accountNo.trim();
-    const safeAmount = Math.max(0, Math.round(Number(params.amount) || 0));
-    const cleanNote = stripVietnameseAccents(params.note || 'Gop quy chung').slice(0, 50);
+    const bankCode = BANK_CODE_BY_BIN[(params.bankBin || '971025').trim()];
+    const acc = params.accountNo.replace(/\s/g, '');
+    const amount = Math.max(0, Math.round(Number(params.amount) || 0));
+    const note = stripVietnameseAccents(params.note || 'Gop quy chung').slice(0, 50);
 
-    // Tự động sao chép sẵn STK / mã PSG... phòng trường hợp máy tính không cài app ngân hàng
-    await copyTextSafely(acc);
+    const url =
+        params.appCode === 'momo'
+            ? 'momo://'
+            : `https://dl.vietqr.io/pay?app=${params.appCode}` +
+            (bankCode ? `&ba=${encodeURIComponent(acc)}@${bankCode}` : '') +
+            `&am=${amount}&tn=${encodeURIComponent(note)}`;
 
-    const deepLink = `https://dl.vietqr.io/pay?app=${encodeURIComponent(
-        params.appCode,
-    )}&ba=${encodeURIComponent(`${acc}@${bin}`)}&am=${safeAmount}&tn=${encodeURIComponent(
-        cleanNote,
-    )}`;
+    void copyTextSafely(acc); // không await, để không mất thao tác bấm
 
-    if (Platform.OS === 'web' && typeof window !== 'undefined') {
-        window.open(deepLink, '_blank', 'noopener,noreferrer');
+    if (Platform.OS === 'web') {
+        window.open(url, '_blank', 'noopener,noreferrer');
         return;
     }
 
     try {
-        await Linking.openURL(deepLink);
+        await Linking.openURL(url);
     } catch {
-        Alert.alert('Đã sao chép mã nhận quỹ', `Đã chép "${acc}" vào bộ nhớ tạm.`);
+        Alert.alert('Không mở được ứng dụng', `Số tài khoản ${acc}. Hãy mở app ngân hàng và chuyển thủ công.`);
     }
 };
 export const HomeScreen = () => {
