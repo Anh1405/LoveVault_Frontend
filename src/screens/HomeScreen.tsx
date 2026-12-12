@@ -765,7 +765,13 @@ export const HomeScreen = () => {
             );
 
             await restoreWorkspaceBackup({ goals: updatedGoals });
-            if (lastUndoableTx?.txId === tx.id) {
+            if (
+                lastUndoableTx &&
+                lastUndoableTx.goalId === goal.id &&
+                (lastUndoableTx.txId === tx.id ||
+                    (lastUndoableTx.type === tx.type &&
+                        Number(lastUndoableTx.amount) === txAmount))
+            ) {
                 setLastUndoableTx(null);
             }
             void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
@@ -2119,9 +2125,13 @@ export const HomeScreen = () => {
                                                         }}
                                                         onPress={() => {
                                                             const targetGoal = goals.find((g) => g.id === lastUndoableTx.goalId);
-                                                            const targetTx = targetGoal?.momoTransactions?.find(
-                                                                (t) => t.id === lastUndoableTx.txId,
-                                                            );
+                                                            const targetTx =
+                                                                targetGoal?.momoTransactions?.find((t) => t.id === lastUndoableTx.txId) ||
+                                                                targetGoal?.momoTransactions?.find(
+                                                                    (t) =>
+                                                                        t.type === lastUndoableTx.type &&
+                                                                        Number(t.amount) === Number(lastUndoableTx.amount),
+                                                                );
                                                             if (targetGoal && targetTx) {
                                                                 void handleUndoGoalTransaction(targetGoal, targetTx);
                                                             } else {
@@ -2858,16 +2868,10 @@ export const HomeScreen = () => {
                                             noteVal,
                                         );
 
-                                        const latestGoal = useCoupleWorkspace
-                                            ? goals.find((g) => g.id === targetGoal.id)
-                                            : null;
-                                        const newestTxId =
-                                            latestGoal?.momoTransactions?.[0]?.id ||
-                                            `undo_${Date.now()}`;
                                         setLastUndoableTx({
                                             goalId: targetGoal.id,
                                             goalTitle: targetGoal.title,
-                                            txId: newestTxId,
+                                            txId: `undo_${Date.now()}`,
                                             type: txType,
                                             amount: num,
                                             note: noteVal,
