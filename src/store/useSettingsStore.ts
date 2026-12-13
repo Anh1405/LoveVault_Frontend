@@ -90,6 +90,8 @@ export interface MomoFundConfig {
   qrAccountName?: string;  // <-- THÊM DÒNG NÀY (tên chủ quỹ in hoa không dấu)
   quickAmounts: number[];
   contributions: MomoContributionLog[];
+  qrImageUri?: string | null; // ảnh mã QR chung do hai bạn tự tải lên
+  qrImageUpdatedAt?: string | null;
 }
 
 interface SyncIdentityPayload {
@@ -170,6 +172,7 @@ interface SettingsState {
   lockAppNow: () => void;
   recordInteractionStreak: () => Promise<void>;
   updateMomoFund: (patch: Partial<MomoFundConfig>) => Promise<void>;
+  setMomoQrImage: (localUri: string) => Promise<void>;
   recordMomoContribution: (contributorName: string, amount: number, goalTitle: string) => Promise<void>;
 }
 
@@ -1126,6 +1129,13 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
               contributions: Array.isArray(remoteMomo.contributions)
                   ? remoteMomo.contributions
                   : state.momoFund.contributions,
+              // Giữ ảnh QR mới hơn, tránh bản cũ trên cloud ghi đè ảnh vừa tải
+              ...((state.momoFund.qrImageUpdatedAt || '') > (remoteMomo.qrImageUpdatedAt || '')
+                  ? {
+                    qrImageUri: state.momoFund.qrImageUri,
+                    qrImageUpdatedAt: state.momoFund.qrImageUpdatedAt,
+                  }
+                  : {}),
             }
             : state.momoFund;
 
@@ -1716,6 +1726,16 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
           momoFund: { ...state.momoFund, ...patch },
         }));
         await persistSharedRoomState(true);
+      });
+    },
+
+    setMomoQrImage: async (localUri) => {
+      // Upload lỗi sẽ ném ra ngoài để màn hình báo cho người dùng, không lưu Base64 lên DB
+      const remoteUrl = await uploadHeroWallpaperToCloud(localUri, 'HERO_WALLPAPER');
+      await get().updateMomoFund({
+        qrImageUri: remoteUrl,
+        qrImageUpdatedAt: new Date().toISOString(),
+        enabled: true,
       });
     },
 

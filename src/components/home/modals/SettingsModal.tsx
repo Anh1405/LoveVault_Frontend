@@ -1,7 +1,6 @@
 // src/components/home/modals/SettingsModal.tsx
 import React, { useState, useEffect, useRef } from 'react';
 import { registerWebPushForCurrentDevice } from '../../../services/webPushService';
-import { decodeQrImageOnWeb, buildDynamicMomoQrUrl } from '../../../utils/momoVietQr';
 import {
   View,
   Text,
@@ -121,6 +120,7 @@ export const SettingsModal: React.FC<{
     updateSocialPrefs,
     updateProfiles,
     updateMomoFund,
+    setMomoQrImage,
     setPinCode,
   } = useSettingsStore();
 
@@ -149,9 +149,7 @@ export const SettingsModal: React.FC<{
   const [momoHolder, setMomoHolder] = useState(momoFund?.holderName || 'Quỹ chung hai đứa');
   const [momoLink, setMomoLink] = useState(momoFund?.momoPaymentLink || '');
   const [savingMomo, setSavingMomo] = useState(false);
-  const [qrBankBin, setQrBankBin] = useState(momoFund?.qrBankBin || '971025');
-  const [qrAccountName, setQrAccountName] = useState(momoFund?.qrAccountName || '');
-  const [decodingQr, setDecodingQr] = useState(false);
+  const [uploadingQr, setUploadingQr] = useState(false);
   const [activatingPush, setActivatingPush] = useState(false);
   const [pinInput, setPinInput] = useState('');
   const [deletingAccount, setDeletingAccount] = useState(false);
@@ -160,8 +158,6 @@ export const SettingsModal: React.FC<{
   const wasVisibleRef = useRef(false);
   useEffect(() => {
     if (visible && !wasVisibleRef.current) {
-      setQrBankBin(momoFund?.qrBankBin || '971025');
-      setQrAccountName(momoFund?.qrAccountName || '');
       setEditFullName(user?.fullName || myProfile.nickname || '');
       setEditMyNickname(myProfile.nickname || '');
       setEditPartnerNickname(partnerProfile.nickname || '');
@@ -208,10 +204,7 @@ export const SettingsModal: React.FC<{
   const handleToggleMomoEnabled = async (val: boolean) => {
     setMomoEnabled(val);
     try {
-      await updateMomoFund({
-        ...(momoFund as any),
-        enabled: val,
-      } as any);
+      await updateMomoFund({ enabled: val });
       void Haptics.selectionAsync().catch(() => {});
     } catch {
       setMomoEnabled(!val);
@@ -318,45 +311,22 @@ export const SettingsModal: React.FC<{
     }
   };
   const handlePickMomoQrImage = async () => {
-    if (decodingQr) return;
-    setDecodingQr(true);
+    if (uploadingQr) return;
+    setUploadingQr(true);
     try {
-      const base64Uri = await pickImageAsBase64(800);
+      const base64Uri = await pickImageAsBase64(1200);
       if (!base64Uri) return;
-
-      const parsed = await decodeQrImageOnWeb(base64Uri);
-      if (!parsed) {
-        showAlert(
-            'Chưa đọc được tự động',
-            'Trình duyệt chưa giải mã được ảnh QR này. Bạn chỉ cần nhập trực tiếp SĐT MoMo giữ quỹ và Tên chủ quỹ bên dưới — hệ thống vẫn tự tạo mã QR chuyển tiền động cho bạn!',
-        );
-        return;
-      }
-
-      const nextHolderName = parsed.accountName || momoHolder.trim() || 'Quỹ chung hai đứa';
-      setMomoPhone(parsed.accountNo);
-      setMomoHolder(nextHolderName);
-      setQrBankBin(parsed.bankBin);
-      setQrAccountName(parsed.accountName);
-
-      await updateMomoFund({
-        ...momoFund,
-        enabled: true,
-        holderPhone: parsed.accountNo,
-        holderName: nextHolderName,
-        qrBankBin: parsed.bankBin,
-        qrAccountName: parsed.accountName,
-      });
-
+      await setMomoQrImage(base64Uri);
+      setMomoEnabled(true);
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-      showAlert(
-          'Đã nhận diện QR MoMo',
-          `Tài khoản nhận quỹ: ${parsed.accountNo} (${parsed.accountName || nextHolderName}). Cả hai bạn trong phòng đã có thể quét QR theo từng mức tiền!`,
-      );
+      showAlert('Đã lưu mã QR', 'Cả hai bạn trong phòng sẽ dùng chung ảnh QR này.');
+    } catch {
+      showAlert('Không tải được ảnh QR', 'Vui lòng kiểm tra kết nối mạng và thử lại.');
     } finally {
-      setDecodingQr(false);
+      setUploadingQr(false);
     }
   };
+
   const handleSaveMomoConfig = async () => {
     if (savingMomo) return;
     // Cho phép cả SĐT (9-11 số) lẫn mã tài khoản ảo VietQR của MoMo (VD: PSG2624411300000017)
@@ -367,7 +337,7 @@ export const SettingsModal: React.FC<{
     if (cleanedAccount && !isPhoneNumber && !isVirtualAccount) {
       showAlert(
           'Thông tin quỹ chưa hợp lệ',
-          'Vui lòng nhập SĐT MoMo (9–11 số) hoặc tải ảnh QR MoMo để lấy mã tài khoản nhận quỹ.',
+          'Vui lòng nhập SĐT MoMo (9–11 số) hoặc để trống ô này.',
       );
       return;
     }
@@ -380,13 +350,10 @@ export const SettingsModal: React.FC<{
     setSavingMomo(true);
     try {
       await updateMomoFund({
-        ...momoFund,
         enabled: momoEnabled,
         holderPhone: cleanedAccount,
         holderName: momoHolder.trim() || 'Quỹ chung hai đứa',
         momoPaymentLink: cleanedLink,
-        qrBankBin: qrBankBin || '971025',
-        qrAccountName: qrAccountName.trim().toUpperCase(),
       });
       setMomoPhone(cleanedAccount);
       setMomoLink(cleanedLink);
@@ -948,22 +915,22 @@ export const SettingsModal: React.FC<{
                         borderColor: '#F472B6',
                         marginBottom: 12,
                         alignSelf: 'stretch',
-                        opacity: decodingQr ? 0.7 : 1,
+                        opacity: uploadingQr ? 0.7 : 1,
                       },
                     ]}
-                    disabled={decodingQr}
+                    disabled={uploadingQr}
                     onPress={() => void handlePickMomoQrImage()}
                 >
-                  {decodingQr ? (
+                  {uploadingQr ? (
                       <ActivityIndicator size="small" color="#A50064" />
                   ) : (
                       <Text style={{ color: '#A50064', fontWeight: '700', fontSize: 12 }}>
-                        📷 Tải ảnh QR MoMo để lấy thông tin quỹ tự động
+                        {momoFund?.qrImageUri ? '📷 Đổi ảnh QR MoMo chung' : '📷 Tải ảnh QR MoMo chung'}
                       </Text>
                   )}
                 </Pressable>
 
-                {Boolean(momoPhone) && (
+                {Boolean(momoFund?.qrImageUri) && (
                     <View
                         style={{
                           flexDirection: 'row',
@@ -976,27 +943,16 @@ export const SettingsModal: React.FC<{
                         }}
                     >
                       <Image
-                          source={{
-                            uri: buildDynamicMomoQrUrl({
-                              bankBin: qrBankBin || '971025',
-                              accountNo: momoPhone,
-                              accountName: qrAccountName || momoHolder,
-                              amount: 0,
-                              note: 'Quy chung LoveVault',
-                            }),
-                          }}
-                          style={{ width: 64, height: 64, borderRadius: 8, backgroundColor: '#FFFFFF' }}
+                          source={{ uri: momoFund!.qrImageUri! }}
+                          style={{ width: 72, height: 96, borderRadius: 8, backgroundColor: '#FFFFFF' }}
                           resizeMode="contain"
                       />
                       <View style={{ flex: 1 }}>
                         <Text style={{ fontSize: 11, fontWeight: '800', color: '#A50064' }}>
-                          MÃ QR QUỸ CHUNG ĐANG HOẠT ĐỘNG
-                        </Text>
-                        <Text style={{ fontSize: 12, color: '#1E293B', fontWeight: '600', marginTop: 2 }}>
-                          {qrAccountName || momoHolder} • {momoPhone}
+                          MÃ QR CHUNG CỦA HAI BẠN
                         </Text>
                         <Text style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>
-                          Hỗ trợ quét từ MoMo & mọi app Ngân hàng
+                          Tải hoặc chia sẻ ảnh ở tab Mục tiêu.
                         </Text>
                       </View>
                     </View>
@@ -1014,7 +970,7 @@ export const SettingsModal: React.FC<{
                               style={[styles.fieldLabel, { color: colors.textSecondary }]}
                               numberOfLines={1}
                           >
-                            SĐT / Mã QR MoMo
+                            SĐT MoMo (tùy chọn)
                           </Text>
                           <TextInput
                               style={[
@@ -1027,7 +983,7 @@ export const SettingsModal: React.FC<{
                               }
                               autoCapitalize="characters"
                               maxLength={25}
-                              placeholder="0901234567 hoặc PSG..."
+                              placeholder="0901234567"
                               placeholderTextColor={colors.textSecondary}
                           />
                         </View>

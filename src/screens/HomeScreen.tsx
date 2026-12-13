@@ -8,11 +8,6 @@ import { DailyQASection } from '../components/home/DailyQASection';
 import { LocketSnapCard, LocketCommentItem } from '../components/home/LocketSnapCard';
 import { LocketCommentSheet } from '../components/home/LocketCommentSheet';
 import { useProfiles } from '../store/useAliasStore';
-import {
-    buildDynamicMomoQrUrl,
-    decodeQrImageOnWeb,
-    ParsedQrRecipient,
-} from '../utils/momoVietQr';
 import { pickImageAsBase64 } from '../utils/imageUtils';
 import {
     View,
@@ -42,7 +37,6 @@ import { Image as ExpoImage } from 'expo-image';
 import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import * as Haptics from 'expo-haptics';
-import * as Clipboard from 'expo-clipboard';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as MediaLibrary from 'expo-media-library/legacy';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -68,7 +62,6 @@ import {
     CoupleGoalItem,
     CoupleMediaItem,
     computeDaysUntilNextOccurrence,
-    parseMomoTransactionText,
 } from '../hooks/useCoupleWorkspace';
 import { CoupleHeroCard } from '../components/home/CoupleHeroCard';
 import {
@@ -243,30 +236,39 @@ const QrImage = ({ uri, width, height }: { uri: string; width: number; height: n
     );
 };
 
-const saveQrImage = async (uri: string) => {
+const notify = (title: string, message: string) => {
+    if (Platform.OS === 'web') window.alert(`${title}\n\n${message}`);
+    else Alert.alert(title, message);
+};
+
+// Web không được ghi thẳng vào thư viện ảnh: tải về mục "Tải xuống" hoặc mở bảng chia sẻ
+const saveQrImage = async (uri: string, mode: 'DOWNLOAD' | 'SHARE') => {
     if (Platform.OS !== 'web') {
         await handleDownloadMedia({ uri, mediaType: 'IMAGE' } as CoupleMediaItem);
         return;
     }
     try {
-        // Lấy ảnh qua chính domain của web (rewrite trong vercel.json) để không bị chặn CORS
-        const res = await fetch(uri.replace('https://img.vietqr.io/', '/vietqr-img/'));
+        // cache 'reload': tránh dùng lại bản cache của thẻ <img> (thiếu header CORS)
+        const res = await fetch(uri, { cache: 'reload' });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const blob = await res.blob();
-        if (!blob.type.startsWith('image/')) throw new Error(`Không phải ảnh: ${blob.type}`);
-        const file = new File([blob], `lovevault_qr_${Date.now()}.png`, { type: blob.type });
+        const type = blob.type.startsWith('image/') ? blob.type : 'image/jpeg';
+        const ext = type.includes('png') ? 'png' : type.includes('webp') ? 'webp' : 'jpg';
+        const file = new File([blob], `LoveVault_QR_${Date.now()}.${ext}`, { type });
         const nav = navigator as any;
-        // Điện thoại: mở bảng chia sẻ; chia sẻ lỗi thì chuyển sang tải xuống
-        if (nav.canShare?.({ files: [file] })) {
+        if ((mode === 'SHARE' || isIosStandalonePwa()) && nav.canShare?.({ files: [file] })) {
             try {
                 await nav.share({ files: [file] });
                 return;
             } catch (shareError: any) {
                 if (shareError?.name === 'AbortError') return; // người dùng tự đóng
-                console.warn('[qr] share thất bại:', shareError);
             }
         }
-        const objectUrl = URL.createObjectURL(blob);
+        if (isIosStandalonePwa()) {
+            notify('Lưu ảnh QR', 'Hãy nhấn giữ vào mã QR rồi chọn "Lưu hình ảnh".');
+            return;
+        }
+        const objectUrl = URL.createObjectURL(file);
         const link = document.createElement('a');
         link.href = objectUrl;
         link.download = file.name;
@@ -274,9 +276,13 @@ const saveQrImage = async (uri: string) => {
         link.click();
         link.remove();
         setTimeout(() => URL.revokeObjectURL(objectUrl), 10000);
+        notify(
+            'Đã tải ảnh QR',
+            'Ảnh nằm trong thư mục Tải xuống (Download). Nếu thư viện ảnh chưa hiện, hãy nhấn giữ vào mã QR rồi chọn "Lưu hình ảnh".',
+        );
     } catch (error: any) {
         console.warn('[qr] tải ảnh thất bại:', error);
-        window.alert('Trình duyệt không cho tải trực tiếp. Hãy nhấn giữ vào mã QR rồi chọn "Lưu hình ảnh".');
+        notify('Chưa tải được ảnh', 'Hãy nhấn giữ vào mã QR rồi chọn "Lưu hình ảnh".');
     }
 };
 
@@ -296,88 +302,20 @@ const InlineVideoPlayer: React.FC<{ uri: string; height: number }> = ({ uri, hei
         />
     );
 };
-const copyTextSafely = async (text: string): Promise<boolean> => {
-    if (!text) return false;
-    try {
-        await Clipboard.setStringAsync(text);
-        return true;
-    } catch {
-        if (Platform.OS === 'web' && typeof document !== 'undefined') {
-            try {
-                const ta = document.createElement('textarea');
-                ta.value = text;
-                ta.style.position = 'fixed';
-                ta.style.opacity = '0';
-                document.body.appendChild(ta);
-                ta.focus();
-                ta.select();
-                const ok = document.execCommand('copy');
-                ta.remove();
-                return ok;
-            } catch {
-                return false;
-            }
-        }
-        return false;
-    }
-};
-const QUICK_BANK_APPS = [
-    { id: 'momo', label: 'Mở ví MoMo', bg: '#A50064', color: '#FFFFFF' },
-] as const;
+const DEFAULT_QUICK_AMOUNTS = [50000, 100000, 200000, 500000];
 
-const stripVietnameseAccents = (str: string): string =>
-    str
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .replace(/đ/g, 'd')
-        .replace(/Đ/g, 'D')
-        .replace(/[^a-zA-Z0-9\s]/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
-
-const BANK_CODE_BY_BIN: Record<string, string> = {
-    '971025': 'momo',
-    '970422': 'mb',
-    '970436': 'vcb',
-    '970407': 'tcb',
-    '970418': 'bidv',
-    '970416': 'acb',
-    '970423': 'tpb',
-    '970432': 'vpb',
-    '970415': 'icb',
-    '970448': 'ocb',
-};
-
-const openVietQrBankingApp = async (params: {
-    appCode: string;
-    bankBin?: string;
-    accountNo: string;
-    amount: number;
-    note?: string;
-}) => {
-    const bankCode = BANK_CODE_BY_BIN[(params.bankBin || '971025').trim()];
-    const acc = params.accountNo.replace(/\s/g, '');
-    const amount = Math.max(0, Math.round(Number(params.amount) || 0));
-    const note = stripVietnameseAccents(params.note || 'Gop quy chung').slice(0, 50);
-
-    const url =
-        params.appCode === 'momo'
-            ? 'momo://'
-            : `https://dl.vietqr.io/pay?app=${params.appCode}` +
-            (bankCode ? `&ba=${encodeURIComponent(acc)}@${bankCode}` : '') +
-            `&am=${amount}&tn=${encodeURIComponent(note)}`;
-
-    void copyTextSafely(acc); // không await, để không mất thao tác bấm
-
+// Mở ví MoMo: ưu tiên link quỹ đã cấu hình, nếu không có thì mở app
+const openMomoApp = async (paymentLink?: string) => {
+    const link = paymentLink?.trim() || '';
+    const url = /^(https?|momo):\/\//i.test(link) ? link : 'momo://';
     if (Platform.OS === 'web') {
-        window.location.assign(url); // mở ngay trên tab hiện tại, tab mới hay bị chặn mở app
+        window.location.assign(url);
         return;
     }
-
     try {
         await Linking.openURL(url);
     } catch {
-        Alert.alert('Không mở được ứng dụng', `Số tài khoản ${acc}. Hãy mở app ngân hàng và chuyển thủ công.`);
+        notify('Không mở được MoMo', 'Hãy mở ứng dụng MoMo trên điện thoại.');
     }
 };
 export const HomeScreen = () => {
@@ -411,6 +349,7 @@ export const HomeScreen = () => {
         unlockAppWithPin,
         recordInteractionStreak,
         momoFund,
+        setMomoQrImage,
         recordMomoContribution,
     } = useSettingsStore();
     const { myProfile, partnerProfile } = useProfiles();
@@ -743,7 +682,6 @@ export const HomeScreen = () => {
         type: 'IN' | 'OUT';
     }>({ visible: false, goal: null, type: 'IN' });
     const [txAmountInput, setTxAmountInput] = useState('');
-    const [txNoteInput, setTxNoteInput] = useState('');
     const [txError, setTxError] = useState('');
     const preCompleteStorageKey = React.useMemo(
         () => `lovevault_goal_pre_complete_v1_${coupleId || currentUserId || 'guest'}`,
@@ -830,6 +768,10 @@ export const HomeScreen = () => {
             tx: NonNullable<CoupleGoalItem['momoTransactions']>[number],
         ) => {
             const txAmount = Number(tx.amount) || 0;
+            if (tx.type === 'IN' && txAmount > (Number(goal.currentAmount) || 0)) {
+                notify('Chưa hoàn tác được', 'Số dư còn lại ít hơn khoản này. Hãy hoàn tác lệnh rút trước.');
+                return;
+            }
             const delta = tx.type === 'IN' ? -txAmount : txAmount;
             const nextCurrent = Math.max(0, (Number(goal.currentAmount) || 0) + delta);
             const nextTxs = (goal.momoTransactions || []).filter((item) => item.id !== tx.id);
@@ -855,35 +797,13 @@ export const HomeScreen = () => {
     );
     const [momoConfirmModal, setMomoConfirmModal] = useState<{
         visible: boolean;
-        kind: 'SETUP_REQUIRED' | 'CONFIRM_CONTRIBUTE';
+        type: 'IN' | 'OUT';
         amount: number;
-        targetGoal?: CoupleGoalItem;
-        transferNote: string;
-        copiedPhone: boolean;
-    }>({
-        visible: false,
-        kind: 'CONFIRM_CONTRIBUTE',
-        amount: 0,
-        transferNote: '',
-        copiedPhone: false,
-    });
-    const [momoScanModal, setMomoScanModal] = useState<{
-        visible: boolean;
-        goal: CoupleGoalItem | null;
-        rawText: string;
-        clipboardBlocked: boolean;
-        scannedQr: ParsedQrRecipient | null;
-        qrAmountInput: string;
-        scanningImage: boolean;
-    }>({
-        visible: false,
-        goal: null,
-        rawText: '',
-        clipboardBlocked: false,
-        scannedQr: null,
-        qrAmountInput: '50000',
-        scanningImage: false,
-    });
+        goalId: string;
+        goalTitle: string;
+    }>({ visible: false, type: 'IN', amount: 0, goalId: '', goalTitle: '' });
+    const [uploadingQr, setUploadingQr] = useState(false);
+    const confirmingRef = useRef(false);
     const [eventFilter, setEventFilter] = useState<'ALL' | 'DATE_PLAN' | 'MILESTONE'>('ALL');
     const [mediaFilter, setMediaFilter] = useState<'ALL' | 'IMAGE' | 'VIDEO'>('ALL');
 
@@ -952,29 +872,6 @@ export const HomeScreen = () => {
         };
     }, [selectedMedia]);
     const [pinUnlockInput, setPinUnlockInput] = useState('');
-
-    const handleAutoScanMomoClipboard = useCallback(
-        async (targetGoal: CoupleGoalItem) => {
-            let clipText = '';
-            let clipboardBlocked = false;
-            try {
-                clipText = await Clipboard.getStringAsync();
-            } catch {
-                clipboardBlocked = true;
-            }
-
-            setMomoScanModal({
-                visible: true,
-                goal: targetGoal,
-                rawText: clipText || '',
-                clipboardBlocked,
-                scannedQr: null,
-                qrAmountInput: '50000',
-                scanningImage: false,
-            });
-        },
-        [],
-    );
 
     const importBackupJson = useCallback(
         async (rawJson: string) => {
@@ -1048,64 +945,77 @@ export const HomeScreen = () => {
         ],
     );
 
-    const handleOpenMomoAndContribute = useCallback(
-        async (amount: number, targetGoal?: CoupleGoalItem) => {
-            if (!momoFund?.holderPhone && !momoFund?.momoPaymentLink) {
-                setMomoConfirmModal({
-                    visible: true,
-                    kind: 'SETUP_REQUIRED',
-                    amount,
-                    targetGoal,
-                    transferNote: '',
-                    copiedPhone: false,
-                });
+    // Mọi nút cộng / trừ đều đi qua bước xác nhận, chưa ghi gì cho tới khi bấm "Rồi"
+    const requestMomoTransaction = useCallback(
+        (type: 'IN' | 'OUT', amount: number, goal: CoupleGoalItem) => {
+            if (type === 'OUT' && amount > (Number(goal.currentAmount) || 0)) {
+                notify(
+                    'Không đủ số dư',
+                    `Mục tiêu này đang có ${(Number(goal.currentAmount) || 0).toLocaleString('vi-VN')}đ.`,
+                );
                 return;
             }
-
-            const transferNote = targetGoal
-                ? `Gop quy ${targetGoal.title}`
-                : `Gop quy chung LoveVault`;
-
-            const copiedPhone = momoFund.holderPhone
-                ? await copyTextSafely(momoFund.holderPhone)
-                : false;
-
-            const rawLink = momoFund.momoPaymentLink?.trim() || '';
-            const isPhoneOnly = /^[0-9]{9,11}$/.test(momoFund.holderPhone?.trim() || '');
-            if (Platform.OS === 'web') {
-                const webTargetUrl = /^https?:\/\//i.test(rawLink)
-                    ? rawLink
-                    : isPhoneOnly
-                        ? `https://me.momo.vn/${encodeURIComponent(momoFund.holderPhone.trim())}`
-                        : '';
-                if (webTargetUrl && typeof window !== 'undefined') {
-                    window.open(webTargetUrl, '_blank', 'noopener,noreferrer');
-                }
-            } else {
-                const candidateUrl = rawLink || 'momo://';
-                try {
-                    const supported = await Linking.canOpenURL(candidateUrl);
-                    if (supported) {
-                        await Linking.openURL(candidateUrl);
-                    } else if (momoFund.holderPhone) {
-                        await Linking.openURL(`https://me.momo.vn/${momoFund.holderPhone}`);
-                    }
-                } catch {
-                    // Bỏ qua nếu chưa cài App MoMo
-                }
-            }
-
-            setMomoConfirmModal({
-                visible: true,
-                kind: 'CONFIRM_CONTRIBUTE',
-                amount,
-                targetGoal,
-                transferNote,
-                copiedPhone,
-            });
+            setMomoConfirmModal({ visible: true, type, amount, goalId: goal.id, goalTitle: goal.title });
         },
-        [momoFund],
+        [],
     );
+
+    const handleUploadMomoQr = async () => {
+        if (uploadingQr) return;
+        setUploadingQr(true);
+        try {
+            const uri = await pickImageAsBase64(1200);
+            if (!uri) return;
+            await setMomoQrImage(uri);
+        } catch {
+            notify('Không tải được ảnh QR', 'Vui lòng kiểm tra kết nối mạng và thử lại.');
+        } finally {
+            setUploadingQr(false);
+        }
+    };
+
+    const renderSharedQr = () => {
+        const qrUri = momoFund?.qrImageUri;
+        const canShare = Platform.OS === 'web' && typeof (navigator as any)?.share === 'function';
+        const button = (label: string, onPress: () => void, filled = true) => (
+            <Pressable
+                style={{
+                    backgroundColor: filled ? '#A50064' : '#FFFFFF',
+                    borderWidth: 1,
+                    borderColor: '#A50064',
+                    paddingHorizontal: 12,
+                    paddingVertical: 8,
+                    borderRadius: 10,
+                }}
+                onPress={onPress}
+            >
+                <Text style={{ color: filled ? '#FFFFFF' : '#A50064', fontSize: 12, fontWeight: '700' }}>
+                    {label}
+                </Text>
+            </Pressable>
+        );
+        return (
+            <View style={{ alignItems: 'center', marginTop: 10, gap: 8 }}>
+                {qrUri ? (
+                    <QrImage uri={qrUri} width={200} height={260} />
+                ) : (
+                    <Text style={{ fontSize: 12, color: '#831843', textAlign: 'center' }}>
+                        Chưa có mã QR. Hãy tải ảnh QR MoMo của hai bạn lên.
+                    </Text>
+                )}
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6 }}>
+                    {qrUri ? button('⬇ Tải ảnh QR', () => void saveQrImage(qrUri, 'DOWNLOAD')) : null}
+                    {qrUri && canShare ? button('Chia sẻ', () => void saveQrImage(qrUri, 'SHARE'), false) : null}
+                    {button('Mở ví MoMo', () => void openMomoApp(momoFund?.momoPaymentLink), false)}
+                    {button(
+                        uploadingQr ? 'Đang tải lên...' : qrUri ? 'Đổi ảnh QR' : '📷 Tải ảnh QR lên',
+                        () => void handleUploadMomoQr(),
+                        !qrUri,
+                    )}
+                </View>
+            </View>
+        );
+    };
 
     useEffect(() => {
         void hydrateSettings(currentUserId, coupleId).then(() => {
@@ -2270,7 +2180,7 @@ export const HomeScreen = () => {
                                                     <Text style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>
                                                         {momoFund?.holderPhone
                                                             ? `Chủ quỹ: ${momoFund.holderPhone}`
-                                                            : 'Chưa gắn SĐT MoMo • Bấm Cấu hình để liên kết'}
+                                                            : 'Dùng chung mã QR bên dưới để chuyển tiền'}
                                                     </Text>
                                                 </View>
 
@@ -2289,37 +2199,47 @@ export const HomeScreen = () => {
                                                 </Pressable>
                                             </View>
 
-                                            <Text
-                                                style={{
-                                                    fontSize: 11,
-                                                    fontWeight: '600',
-                                                    color: '#831843',
-                                                    marginTop: 8,
-                                                    marginBottom: 6,
-                                                }}
-                                            >
-                                                Nạp nhanh vào mục tiêu đầu tiên qua App MoMo:
-                                            </Text>
-                                            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                                                {(momoFund?.quickAmounts || [50000, 100000, 200000, 500000]).map((amt) => (
-                                                    <Pressable
-                                                        key={amt}
-                                                        style={{
-                                                            backgroundColor: '#FFFFFF',
-                                                            borderWidth: 1,
-                                                            borderColor: '#F472B6',
-                                                            paddingHorizontal: 10,
-                                                            paddingVertical: 6,
-                                                            borderRadius: 10,
-                                                        }}
-                                                        onPress={() => void handleOpenMomoAndContribute(amt, goals[0])}
-                                                    >
-                                                        <Text style={{ color: '#A50064', fontSize: 12, fontWeight: '700' }}>
-                                                            +{amt / 1000}k MoMo
+                                            {renderSharedQr()}
+
+                                            {(() => {
+                                                const quickGoal = goals.find((g) => !g.isCompleted);
+                                                if (!quickGoal) return null;
+                                                return (
+                                                    <>
+                                                        <Text
+                                                            style={{
+                                                                fontSize: 11,
+                                                                fontWeight: '600',
+                                                                color: '#831843',
+                                                                marginTop: 12,
+                                                                marginBottom: 6,
+                                                            }}
+                                                        >
+                                                            Nạp nhanh vào “{quickGoal.title}”:
                                                         </Text>
-                                                    </Pressable>
-                                                ))}
-                                            </View>
+                                                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                                                            {(momoFund?.quickAmounts || DEFAULT_QUICK_AMOUNTS).map((amt) => (
+                                                                <Pressable
+                                                                    key={amt}
+                                                                    style={{
+                                                                        backgroundColor: '#FFFFFF',
+                                                                        borderWidth: 1,
+                                                                        borderColor: '#F472B6',
+                                                                        paddingHorizontal: 10,
+                                                                        paddingVertical: 6,
+                                                                        borderRadius: 10,
+                                                                    }}
+                                                                    onPress={() => requestMomoTransaction('IN', amt, quickGoal)}
+                                                                >
+                                                                    <Text style={{ color: '#A50064', fontSize: 12, fontWeight: '700' }}>
+                                                                        +{amt / 1000}k
+                                                                    </Text>
+                                                                </Pressable>
+                                                            ))}
+                                                        </View>
+                                                    </>
+                                                );
+                                            })()}
                                         </View>
                                     )}
 
@@ -2500,7 +2420,6 @@ export const HomeScreen = () => {
                                                                 style={styles.momoActionBtnIn}
                                                                 onPress={() => {
                                                                     setTxAmountInput('');
-                                                                    setTxNoteInput('');
                                                                     setMomoTxModal({ visible: true, goal, type: 'IN' });
                                                                 }}
                                                             >
@@ -2513,21 +2432,11 @@ export const HomeScreen = () => {
                                                                 style={styles.momoActionBtnOut}
                                                                 onPress={() => {
                                                                     setTxAmountInput('');
-                                                                    setTxNoteInput('');
                                                                     setMomoTxModal({ visible: true, goal, type: 'OUT' });
                                                                 }}
                                                             >
                                                                 <Text style={{ fontSize: 12, fontWeight: '700', color: '#B91C1C' }}>
                                                                     - Rút chi tiêu
-                                                                </Text>
-                                                            </Pressable>
-
-                                                            <Pressable
-                                                                style={styles.momoActionBtnScan}
-                                                                onPress={() => void handleAutoScanMomoClipboard(goal)}
-                                                            >
-                                                                <Text style={{ fontSize: 11, fontWeight: '700', color: '#A50064' }}>
-                                                                    Quét GD MoMo
                                                                 </Text>
                                                             </Pressable>
                                                         </View>
@@ -2600,43 +2509,61 @@ export const HomeScreen = () => {
                                                         Hạn định: {goal.targetDate}
                                                     </Text>
 
-                                                    {isMomoGoal && !goal.isCompleted && (
-                                                        <View
-                                                            style={{
-                                                                flexDirection: 'row',
-                                                                flexWrap: 'wrap',
-                                                                alignItems: 'center',
-                                                                gap: 6,
-                                                                marginTop: 10,
-                                                            }}
-                                                        >
-                                                            <Text style={{ fontSize: 11, fontWeight: '700', color: '#A50064' }}>
-                                                                Nạp MoMo:
-                                                            </Text>
-                                                            {(momoFund?.quickAmounts || [50000, 100000, 200000, 500000])
-                                                                .slice(0, 4)
-                                                                .map((amt) => (
-                                                                    <Pressable
-                                                                        key={`${goal.id}_${amt}`}
+                                                    {isMomoGoal &&
+                                                        (['IN', 'OUT'] as const)
+                                                            .filter((type) =>
+                                                                type === 'IN' ? !goal.isCompleted : goal.currentAmount > 0,
+                                                            )
+                                                            .map((type) => (
+                                                                <View
+                                                                    key={type}
+                                                                    style={{
+                                                                        flexDirection: 'row',
+                                                                        flexWrap: 'wrap',
+                                                                        alignItems: 'center',
+                                                                        gap: 6,
+                                                                        marginTop: 10,
+                                                                    }}
+                                                                >
+                                                                    <Text
                                                                         style={{
-                                                                            backgroundColor: '#FFF0F6',
-                                                                            borderWidth: 1,
-                                                                            borderColor: '#F472B6',
-                                                                            paddingHorizontal: 9,
-                                                                            paddingVertical: 4,
-                                                                            borderRadius: 10,
+                                                                            width: 58,
+                                                                            fontSize: 11,
+                                                                            fontWeight: '700',
+                                                                            color: type === 'IN' ? '#A50064' : '#B91C1C',
                                                                         }}
-                                                                        onPress={() => void handleOpenMomoAndContribute(amt, goal)}
                                                                     >
-                                                                        <Text
-                                                                            style={{ color: '#A50064', fontSize: 11, fontWeight: '700' }}
-                                                                        >
-                                                                            +{amt / 1000}k
-                                                                        </Text>
-                                                                    </Pressable>
-                                                                ))}
-                                                        </View>
-                                                    )}
+                                                                        {type === 'IN' ? 'Nạp:' : 'Rút:'}
+                                                                    </Text>
+                                                                    {(momoFund?.quickAmounts || DEFAULT_QUICK_AMOUNTS)
+                                                                        .slice(0, 4)
+                                                                        .map((amt) => (
+                                                                            <Pressable
+                                                                                key={`${goal.id}_${type}_${amt}`}
+                                                                                style={{
+                                                                                    backgroundColor: type === 'IN' ? '#FFF0F6' : '#FEF2F2',
+                                                                                    borderWidth: 1,
+                                                                                    borderColor: type === 'IN' ? '#F472B6' : '#FCA5A5',
+                                                                                    paddingHorizontal: 9,
+                                                                                    paddingVertical: 4,
+                                                                                    borderRadius: 10,
+                                                                                }}
+                                                                                onPress={() => requestMomoTransaction(type, amt, goal)}
+                                                                            >
+                                                                                <Text
+                                                                                    style={{
+                                                                                        color: type === 'IN' ? '#A50064' : '#B91C1C',
+                                                                                        fontSize: 11,
+                                                                                        fontWeight: '700',
+                                                                                    }}
+                                                                                >
+                                                                                    {type === 'IN' ? '+' : '-'}
+                                                                                    {amt / 1000}k
+                                                                                </Text>
+                                                                            </Pressable>
+                                                                        ))}
+                                                                </View>
+                                                            ))}
                                                 </View>
                                             );
                                         })
@@ -2838,102 +2765,6 @@ export const HomeScreen = () => {
                                 }}
                             />
 
-                            <TextInput
-                                style={[styles.qaInput, { borderColor: colors.outline, color: colors.textPrimary }]}
-                                placeholder="Nội dung giao dịch (VD: Góp quỹ tháng 10)"
-                                placeholderTextColor={colors.textSecondary}
-                                value={txNoteInput}
-                                onChangeText={setTxNoteInput}
-                            />
-
-                            {momoTxModal.type === 'IN' &&
-                                Number(txAmountInput) > 0 &&
-                                Boolean(momoFund?.holderPhone?.trim()) && (
-                                    <View style={{ alignItems: 'center', marginTop: 12 }}>
-                                        <QrImage
-                                            uri={buildDynamicMomoQrUrl({
-                                                bankBin: momoFund?.qrBankBin || '971025',
-                                                accountNo: momoFund!.holderPhone.trim(),
-                                                accountName:
-                                                    momoFund?.qrAccountName || momoFund?.holderName,
-                                                amount: Number(txAmountInput),
-                                                note:
-                                                    txNoteInput.trim() ||
-                                                    `Gop quy ${momoTxModal.goal?.title || ''}`,
-                                            })}
-                                            width={200}
-                                            height={230}
-                                        />
-                                        <Pressable
-                                            style={[styles.addBtn, { backgroundColor: '#A50064', marginTop: 8 }]}
-                                            onPress={() =>
-                                                void saveQrImage(buildDynamicMomoQrUrl({
-                                                    bankBin: momoFund?.qrBankBin || '971025',
-                                                    accountNo: momoFund!.holderPhone.trim(),
-                                                    accountName: momoFund?.qrAccountName || momoFund?.holderName,
-                                                    amount: Number(txAmountInput),
-                                                    note: txNoteInput.trim() || `Gop quy ${momoTxModal.goal?.title || ''}`,
-                                                }))
-                                            }
-                                        >
-                                            <Text style={styles.addBtnText}>⬇ Lưu ảnh QR</Text>
-                                        </Pressable>
-                                        <Text
-                                            style={{
-                                                fontSize: 11,
-                                                color: '#A50064',
-                                                fontWeight: '700',
-                                                marginTop: 6,
-                                                textAlign: 'center',
-                                            }}
-                                        >
-                                            Lưu ảnh QR rồi quét trong MoMo để có sẵn số tiền:
-                                        </Text>
-                                        <View
-                                            style={{
-                                                flexDirection: 'row',
-                                                flexWrap: 'wrap',
-                                                justifyContent: 'center',
-                                                gap: 6,
-                                                marginTop: 8,
-                                            }}
-                                        >
-                                            {QUICK_BANK_APPS.map((b) => (
-                                                <Pressable
-                                                    key={b.id}
-                                                    style={{
-                                                        backgroundColor: b.bg,
-                                                        paddingHorizontal: 9,
-                                                        paddingVertical: 5,
-                                                        borderRadius: 8,
-                                                    }}
-                                                    onPress={() =>
-                                                        void openVietQrBankingApp({
-                                                            appCode: b.id,
-                                                            bankBin: momoFund?.qrBankBin || '971025',
-                                                            accountNo: momoFund!.holderPhone.trim(),
-                                                            amount: Number(txAmountInput),
-                                                            note:
-                                                                txNoteInput.trim() ||
-                                                                `Gop quy ${momoTxModal.goal?.title || ''}`,
-                                                        })
-                                                    }
-                                                >
-                                                    <Text
-                                                        style={{
-                                                            color: b.color,
-                                                            fontSize: 11,
-                                                            fontWeight: '700',
-                                                        }}
-                                                    >
-                                                        {b.label}
-                                                    </Text>
-                                                </Pressable>
-                                            ))}
-                                        </View>
-                                    </View>
-                                )}
-
                             {Boolean(txError) && (
                                 <Text style={{ color: colors.error, fontSize: 12, marginTop: 8 }}>
                                     {txError}
@@ -2962,42 +2793,24 @@ export const HomeScreen = () => {
                                             flex: 1.5,
                                         },
                                     ]}
-                                    onPress={async () => {
+                                    onPress={() => {
                                         const num = Number(txAmountInput);
-                                        if (!momoTxModal.goal || !num || num <= 0) {
+                                        const { goal, type } = momoTxModal;
+                                        if (!goal || !num || num <= 0) {
                                             setTxError('Vui lòng nhập số tiền lớn hơn 0.');
                                             return;
                                         }
-                                        const targetGoal = momoTxModal.goal;
-                                        const txType = momoTxModal.type;
-                                        const noteVal =
-                                            txNoteInput.trim() ||
-                                            (txType === 'IN' ? 'Chuyển vào quỹ' : 'Rút chi tiêu');
-
-                                        await recordGoalMomoTransaction(
-                                            targetGoal.id,
-                                            txType,
-                                            num,
-                                            noteVal,
-                                        );
-
-                                        setLastUndoableTx({
-                                            goalId: targetGoal.id,
-                                            goalTitle: targetGoal.title,
-                                            txId: `undo_${Date.now()}`,
-                                            type: txType,
-                                            amount: num,
-                                            note: noteVal,
-                                        });
-
+                                        if (type === 'OUT' && num > (Number(goal.currentAmount) || 0)) {
+                                            setTxError('Số tiền rút lớn hơn số đang có.');
+                                            return;
+                                        }
                                         setTxError('');
                                         setMomoTxModal({ visible: false, goal: null, type: 'IN' });
+                                        requestMomoTransaction(type, num, goal);
                                     }}
                                 >
                                     <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 12 }}>
-                                        {momoTxModal.type === 'IN'
-                                            ? 'Cộng vào mục tiêu'
-                                            : 'Trừ khỏi mục tiêu'}
+                                        Tiếp tục
                                     </Text>
                                 </Pressable>
                             </View>
@@ -3006,7 +2819,7 @@ export const HomeScreen = () => {
                 </View>
             </Modal>
 
-            {/* MODAL XÁC NHẬN NẠP QUỸ MOMO + MỞ APP NGÂN HÀNG / MOMO */}
+            {/* MODAL XÁC NHẬN: CHUYỂN THÀNH CÔNG CHƯA? */}
             <Modal
                 visible={momoConfirmModal.visible}
                 transparent
@@ -3017,483 +2830,68 @@ export const HomeScreen = () => {
                     <View style={[styles.mediaModalCard, { backgroundColor: colors.surface }]}>
                         <ScrollView showsVerticalScrollIndicator={false} bounces={false}>
                             <Text style={[styles.cardMainTitle, { color: colors.textPrimary, marginBottom: 6 }]}>
-                                {momoConfirmModal.kind === 'SETUP_REQUIRED'
-                                    ? 'Chưa thiết lập Quỹ MoMo'
-                                    : 'Chuyển tiền vào Quỹ chung MoMo'}
+                                Chuyển thành công chưa?
+                            </Text>
+                            <Text style={{ fontSize: 13, color: colors.textSecondary, lineHeight: 19 }}>
+                                {momoConfirmModal.type === 'IN' ? 'Nạp ' : 'Rút '}
+                                <Text style={{ fontWeight: '800', color: colors.textPrimary }}>
+                                    {momoConfirmModal.amount.toLocaleString('vi-VN')}đ
+                                </Text>
+                                {momoConfirmModal.type === 'IN' ? ' vào “' : ' từ “'}
+                                {momoConfirmModal.goalTitle}”. Chỉ bấm “Rồi” khi tiền đã chuyển xong.
                             </Text>
 
-                            {momoConfirmModal.kind === 'SETUP_REQUIRED' ? (
-                                <>
-                                    <Text style={{ fontSize: 13, color: colors.textSecondary, lineHeight: 19 }}>
-                                        Hãy vào mục Tùy chỉnh để tải ảnh QR MoMo hoặc nhập SĐT MoMo giữ quỹ của hai bạn.
+                            {momoConfirmModal.type === 'IN' && renderSharedQr()}
+
+                            <View style={{ flexDirection: 'row', gap: 8, marginTop: 14 }}>
+                                <Pressable
+                                    style={[styles.addBtn, { backgroundColor: colors.surfaceVariant, flex: 1 }]}
+                                    onPress={() => setMomoConfirmModal((prev) => ({ ...prev, visible: false }))}
+                                >
+                                    <Text style={{ color: colors.textPrimary, fontWeight: '600', fontSize: 12 }}>
+                                        Chưa
                                     </Text>
-                                    <View style={{ flexDirection: 'row', gap: 8, marginTop: 16 }}>
-                                        <Pressable
-                                            style={[styles.addBtn, { backgroundColor: colors.surfaceVariant, flex: 1 }]}
-                                            onPress={() =>
-                                                setMomoConfirmModal((prev) => ({ ...prev, visible: false }))
+                                </Pressable>
+                                <Pressable
+                                    style={[
+                                        styles.addBtn,
+                                        {
+                                            backgroundColor: momoConfirmModal.type === 'IN' ? '#A50064' : colors.error,
+                                            flex: 1.5,
+                                        },
+                                    ]}
+                                    onPress={async () => {
+                                        if (confirmingRef.current) return; // chặn bấm đúp
+                                        confirmingRef.current = true;
+                                        const { type, amount, goalId, goalTitle } = momoConfirmModal;
+                                        setMomoConfirmModal((prev) => ({ ...prev, visible: false }));
+                                        const note = type === 'IN' ? 'Chuyển vào quỹ' : 'Rút chi tiêu';
+                                        try {
+                                            await recordGoalMomoTransaction(goalId, type, amount, note);
+                                            setLastUndoableTx({
+                                                goalId,
+                                                goalTitle,
+                                                txId: `undo_${Date.now()}`,
+                                                type,
+                                                amount,
+                                                note,
+                                            });
+                                            if (type === 'IN') {
+                                                await recordMomoContribution(myProfile.nickname, amount, goalTitle);
                                             }
-                                        >
-                                            <Text style={{ color: colors.textPrimary, fontWeight: '600', fontSize: 12 }}>
-                                                Đóng
-                                            </Text>
-                                        </Pressable>
-                                        <Pressable
-                                            style={[styles.addBtn, { backgroundColor: '#A50064', flex: 1.4 }]}
-                                            onPress={() => {
-                                                setMomoConfirmModal((prev) => ({ ...prev, visible: false }));
-                                                setSettingsVisible(true);
-                                            }}
-                                        >
-                                            <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 12 }}>
-                                                Mở Tùy chỉnh
-                                            </Text>
-                                        </Pressable>
-                                    </View>
-                                </>
-                            ) : (
-                                (() => {
-                                    const accountNo = momoFund?.holderPhone?.trim() || '';
-                                    const bankBin = momoFund?.qrBankBin || '971025';
-                                    const dynamicQrUrl = accountNo
-                                        ? buildDynamicMomoQrUrl({
-                                            bankBin,
-                                            accountNo,
-                                            accountName:
-                                                momoFund?.qrAccountName || momoFund?.holderName,
-                                            amount: momoConfirmModal.amount,
-                                            note: momoConfirmModal.transferNote,
-                                        })
-                                        : null;
-
-                                    return (
-                                        <>
-                                            {dynamicQrUrl && (
-                                                <View style={{ alignItems: 'center', marginVertical: 8 }}>
-                                                    <QrImage uri={dynamicQrUrl} width={215} height={245} />
-                                                    <Pressable
-                                                        style={[styles.addBtn, { backgroundColor: '#A50064', marginTop: 8 }]}
-                                                        onPress={() =>
-                                                            void saveQrImage(dynamicQrUrl)
-                                                        }
-                                                    >
-                                                        <Text style={styles.addBtnText}>⬇ Lưu ảnh QR</Text>
-                                                    </Pressable>
-                                                    <Text
-                                                        style={{
-                                                            fontSize: 11,
-                                                            color: '#A50064',
-                                                            fontWeight: '700',
-                                                            marginTop: 6,
-                                                            textAlign: 'center',
-                                                        }}
-                                                    >
-                                                        Lưu ảnh QR rồi quét trong MoMo để có sẵn số tiền:
-                                                    </Text>
-
-                                                    <View
-                                                        style={{
-                                                            flexDirection: 'row',
-                                                            flexWrap: 'wrap',
-                                                            justifyContent: 'center',
-                                                            gap: 6,
-                                                            marginTop: 8,
-                                                        }}
-                                                    >
-                                                        {QUICK_BANK_APPS.map((b) => (
-                                                            <Pressable
-                                                                key={b.id}
-                                                                style={{
-                                                                    backgroundColor: b.bg,
-                                                                    paddingHorizontal: 10,
-                                                                    paddingVertical: 6,
-                                                                    borderRadius: 8,
-                                                                }}
-                                                                onPress={() =>
-                                                                    void openVietQrBankingApp({
-                                                                        appCode: b.id,
-                                                                        bankBin,
-                                                                        accountNo,
-                                                                        amount: momoConfirmModal.amount,
-                                                                        note: momoConfirmModal.transferNote,
-                                                                    })
-                                                                }
-                                                            >
-                                                                <Text
-                                                                    style={{
-                                                                        color: b.color,
-                                                                        fontSize: 11,
-                                                                        fontWeight: '700',
-                                                                    }}
-                                                                >
-                                                                    {b.label}
-                                                                </Text>
-                                                            </Pressable>
-                                                        ))}
-                                                    </View>
-                                                </View>
-                                            )}
-
-                                            <Text
-                                                style={{
-                                                    fontSize: 12,
-                                                    color: colors.textSecondary,
-                                                    lineHeight: 18,
-                                                    marginTop: 6,
-                                                }}
-                                            >
-                                                {momoConfirmModal.copiedPhone
-                                                    ? `Đã sao chép mã nhận quỹ (${accountNo}). `
-                                                    : ''}
-                                                Sau khi hoàn tất chuyển{' '}
-                                                <Text style={{ fontWeight: '700', color: colors.textPrimary }}>
-                                                    {momoConfirmModal.amount.toLocaleString('vi-VN')}đ
-                                                </Text>
-                                                , bấm{' '}
-                                                <Text style={{ fontWeight: '700', color: '#A50064' }}>
-                                                    Đã chuyển xong
-                                                </Text>{' '}
-                                                để cộng vào mục tiêu.
-                                            </Text>
-
-                                            <View
-                                                style={{
-                                                    flexDirection: 'row',
-                                                    flexWrap: 'wrap',
-                                                    gap: 8,
-                                                    marginTop: 14,
-                                                }}
-                                            >
-                                                <Pressable
-                                                    style={[
-                                                        styles.addBtn,
-                                                        { backgroundColor: colors.surfaceVariant, flex: 1 },
-                                                    ]}
-                                                    onPress={() =>
-                                                        setMomoConfirmModal((prev) => ({
-                                                            ...prev,
-                                                            visible: false,
-                                                        }))
-                                                    }
-                                                >
-                                                    <Text
-                                                        style={{
-                                                            color: colors.textPrimary,
-                                                            fontWeight: '600',
-                                                            fontSize: 12,
-                                                        }}
-                                                    >
-                                                        Để sau
-                                                    </Text>
-                                                </Pressable>
-
-                                                <Pressable
-                                                    style={[
-                                                        styles.addBtn,
-                                                        { backgroundColor: '#A50064', flex: 1.5 },
-                                                    ]}
-                                                    onPress={async () => {
-                                                        const { amount, targetGoal } = momoConfirmModal;
-                                                        setMomoConfirmModal((prev) => ({
-                                                            ...prev,
-                                                            visible: false,
-                                                        }));
-                                                        await recordMomoContribution(
-                                                            myProfile.nickname,
-                                                            amount,
-                                                            targetGoal?.title ||
-                                                            momoFund?.holderName ||
-                                                            'Quỹ chung',
-                                                        );
-                                                        if (targetGoal) {
-                                                            await recordGoalMomoTransaction(
-                                                                targetGoal.id,
-                                                                'IN',
-                                                                amount,
-                                                                'Nạp nhanh qua MoMo',
-                                                            );
-                                                            setLastUndoableTx({
-                                                                goalId: targetGoal.id,
-                                                                goalTitle: targetGoal.title,
-                                                                txId: `undo_${Date.now()}`,
-                                                                type: 'IN',
-                                                                amount,
-                                                                note: 'Nạp nhanh qua MoMo',
-                                                            });
-                                                        }
-                                                    }}
-                                                >
-                                                    <Text
-                                                        style={{
-                                                            color: '#FFFFFF',
-                                                            fontWeight: '700',
-                                                            fontSize: 12,
-                                                        }}
-                                                    >
-                                                        Đã chuyển xong
-                                                    </Text>
-                                                </Pressable>
-                                            </View>
-                                        </>
-                                    );
-                                })()
-                            )}
+                                        } finally {
+                                            confirmingRef.current = false;
+                                        }
+                                    }}
+                                >
+                                    <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 12 }}>
+                                        {momoConfirmModal.type === 'IN' ? 'Rồi, cộng vào' : 'Rồi, trừ ra'}
+                                    </Text>
+                                </Pressable>
+                            </View>
                         </ScrollView>
                     </View>
                 </View>
-            </Modal>
-
-            {/* MODAL QUÉT ẢNH QR / DÁN GIAO DỊCH MOMO & MỞ APP NGÂN HÀNG */}
-            <Modal
-                visible={momoScanModal.visible}
-                transparent
-                animationType="fade"
-                onRequestClose={() =>
-                    setMomoScanModal((prev) => ({ ...prev, visible: false }))
-                }
-            >
-                {(() => {
-                    const scannedTx = parseMomoTransactionText(momoScanModal.rawText);
-                    const qrRecipient = momoScanModal.scannedQr;
-                    const qrAmountNum = Math.max(0, Number(momoScanModal.qrAmountInput) || 0);
-
-                    return (
-                        <View style={[styles.mediaModalBackdrop, { backgroundColor: colors.backdrop }]}>
-                            <View style={[styles.mediaModalCard, { backgroundColor: colors.surface }]}>
-                                <ScrollView showsVerticalScrollIndicator={false} bounces={false}>
-                                    <Text style={[styles.cardMainTitle, { color: colors.textPrimary, marginBottom: 4 }]}>
-                                        Quét QR chuyển khoản / Cập nhật GD
-                                    </Text>
-                                    <Text style={{ fontSize: 12, color: colors.textSecondary, marginBottom: 10 }}>
-                                        Mục tiêu: {momoScanModal.goal?.title}
-                                    </Text>
-
-                                    {/* NÚT QUÉT ẢNH QR ĐỂ MỞ THẲNG APP NGÂN HÀNG / MOMO */}
-                                    <Pressable
-                                        style={[
-                                            styles.addBtn,
-                                            {
-                                                backgroundColor: '#FFF0F6',
-                                                borderWidth: 1,
-                                                borderColor: '#F472B6',
-                                                marginBottom: 10,
-                                            },
-                                        ]}
-                                        disabled={momoScanModal.scanningImage}
-                                        onPress={async () => {
-                                            setMomoScanModal((prev) => ({ ...prev, scanningImage: true }));
-                                            try {
-                                                const uri = await pickImageAsBase64(800);
-                                                if (!uri) return;
-                                                const parsed = await decodeQrImageOnWeb(uri);
-                                                if (!parsed) {
-                                                    Alert.alert(
-                                                        'Không nhận diện được QR',
-                                                        'Ảnh chưa rõ mã QR VietQR/MoMo. Vui lòng chọn ảnh rõ nét hơn.',
-                                                    );
-                                                    return;
-                                                }
-                                                setMomoScanModal((prev) => ({
-                                                    ...prev,
-                                                    scannedQr: parsed,
-                                                }));
-                                            } finally {
-                                                setMomoScanModal((prev) => ({
-                                                    ...prev,
-                                                    scanningImage: false,
-                                                }));
-                                            }
-                                        }}
-                                    >
-                                        {momoScanModal.scanningImage ? (
-                                            <ActivityIndicator size="small" color="#A50064" />
-                                        ) : (
-                                            <Text style={{ color: '#A50064', fontWeight: '700', fontSize: 12 }}>
-                                                📷 Chọn ảnh QR MoMo / Ngân hàng để chuyển ngay
-                                            </Text>
-                                        )}
-                                    </Pressable>
-
-                                    {qrRecipient && (
-                                        <View
-                                            style={{
-                                                padding: 10,
-                                                borderRadius: 12,
-                                                backgroundColor: '#FFF0F6',
-                                                marginBottom: 12,
-                                            }}
-                                        >
-                                            <Text style={{ fontSize: 12, fontWeight: '800', color: '#A50064' }}>
-                                                Người nhận: {qrRecipient.accountName || 'Tài khoản nhận quỹ'} (
-                                                {qrRecipient.accountNo})
-                                            </Text>
-                                            <TextInput
-                                                style={[
-                                                    styles.qaInput,
-                                                    {
-                                                        borderColor: '#F472B6',
-                                                        backgroundColor: '#FFFFFF',
-                                                        color: '#1E293B',
-                                                        marginTop: 8,
-                                                        height: 38,
-                                                    },
-                                                ]}
-                                                keyboardType="numeric"
-                                                placeholder="Nhập số tiền muốn chuyển"
-                                                value={momoScanModal.qrAmountInput}
-                                                onChangeText={(t) =>
-                                                    setMomoScanModal((prev) => ({
-                                                        ...prev,
-                                                        qrAmountInput: t.replace(/[^0-9]/g, ''),
-                                                    }))
-                                                }
-                                            />
-                                            <View
-                                                style={{
-                                                    flexDirection: 'row',
-                                                    flexWrap: 'wrap',
-                                                    gap: 6,
-                                                    marginTop: 8,
-                                                }}
-                                            >
-                                                {QUICK_BANK_APPS.map((b) => (
-                                                    <Pressable
-                                                        key={b.id}
-                                                        style={{
-                                                            backgroundColor: b.bg,
-                                                            paddingHorizontal: 9,
-                                                            paddingVertical: 5,
-                                                            borderRadius: 8,
-                                                        }}
-                                                        onPress={() =>
-                                                            void openVietQrBankingApp({
-                                                                appCode: b.id,
-                                                                bankBin: qrRecipient.bankBin,
-                                                                accountNo: qrRecipient.accountNo,
-                                                                amount: qrAmountNum,
-                                                                note: `Gop quy ${momoScanModal.goal?.title || ''}`,
-                                                            })
-                                                        }
-                                                    >
-                                                        <Text
-                                                            style={{
-                                                                color: b.color,
-                                                                fontSize: 11,
-                                                                fontWeight: '700',
-                                                            }}
-                                                        >
-                                                            Mở {b.label}
-                                                        </Text>
-                                                    </Pressable>
-                                                ))}
-                                            </View>
-                                        </View>
-                                    )}
-
-                                    <Text
-                                        style={{
-                                            fontSize: 11,
-                                            fontWeight: '600',
-                                            color: colors.textSecondary,
-                                            marginBottom: 6,
-                                        }}
-                                    >
-                                        Hoặc dán thông báo biến động số dư MoMo để tự cộng/trừ quỹ:
-                                    </Text>
-                                    <TextInput
-                                        style={[
-                                            styles.qaInput,
-                                            {
-                                                borderColor: colors.outline,
-                                                color: colors.textPrimary,
-                                                height: 68,
-                                                paddingTop: 10,
-                                                textAlignVertical: 'top',
-                                            },
-                                        ]}
-                                        multiline
-                                        placeholder='VD: "+500.000đ" hoặc "Chuyển 200.000đ"'
-                                        placeholderTextColor={colors.textSecondary}
-                                        value={momoScanModal.rawText}
-                                        onChangeText={(txt) =>
-                                            setMomoScanModal((prev) => ({ ...prev, rawText: txt }))
-                                        }
-                                    />
-
-                                    {scannedTx && (
-                                        <View
-                                            style={{
-                                                marginTop: 8,
-                                                padding: 10,
-                                                borderRadius: 10,
-                                                backgroundColor: '#DCFCE7',
-                                            }}
-                                        >
-                                            <Text style={{ fontSize: 12, fontWeight: '700', color: '#15803D' }}>
-                                                Nhận diện: {scannedTx.type === 'IN' ? 'CỘNG VÀO (+)' : 'TRỪ RA (-)'}{' '}
-                                                {scannedTx.amount.toLocaleString('vi-VN')}đ
-                                            </Text>
-                                        </View>
-                                    )}
-
-                                    <View style={{ flexDirection: 'row', gap: 8, marginTop: 14 }}>
-                                        <Pressable
-                                            style={[styles.addBtn, { backgroundColor: colors.surfaceVariant, flex: 1 }]}
-                                            onPress={() =>
-                                                setMomoScanModal((prev) => ({ ...prev, visible: false }))
-                                            }
-                                        >
-                                            <Text style={{ color: colors.textPrimary, fontWeight: '600', fontSize: 12 }}>
-                                                Đóng
-                                            </Text>
-                                        </Pressable>
-
-                                        <Pressable
-                                            disabled={!scannedTx}
-                                            style={[
-                                                styles.addBtn,
-                                                {
-                                                    backgroundColor: scannedTx ? '#A50064' : colors.surfaceVariant,
-                                                    flex: 1.5,
-                                                    opacity: scannedTx ? 1 : 0.6,
-                                                },
-                                            ]}
-                                            onPress={async () => {
-                                                if (!scannedTx || !momoScanModal.goal) return;
-                                                const goalObj = momoScanModal.goal;
-                                                setMomoScanModal((prev) => ({ ...prev, visible: false }));
-                                                await recordGoalMomoTransaction(
-                                                    goalObj.id,
-                                                    scannedTx.type,
-                                                    scannedTx.amount,
-                                                    scannedTx.rawSummary,
-                                                );
-                                                setLastUndoableTx({
-                                                    goalId: goalObj.id,
-                                                    goalTitle: goalObj.title,
-                                                    txId: `undo_${Date.now()}`,
-                                                    type: scannedTx.type,
-                                                    amount: scannedTx.amount,
-                                                    note: scannedTx.rawSummary,
-                                                });
-                                            }}
-                                        >
-                                            <Text
-                                                style={{
-                                                    color: scannedTx ? '#FFFFFF' : colors.textSecondary,
-                                                    fontWeight: '700',
-                                                    fontSize: 12,
-                                                }}
-                                            >
-                                                Cập nhật số dư
-                                            </Text>
-                                        </Pressable>
-                                    </View>
-                                </ScrollView>
-                            </View>
-                        </View>
-                    );
-                })()}
             </Modal>
 
             <EventAndGoalFormModal
@@ -4026,16 +3424,6 @@ const styles = StyleSheet.create({
         minHeight: 36,
         borderRadius: 10,
         backgroundColor: '#FEE2E2',
-        justifyContent: 'center',
-        alignItems: 'center',
-        paddingHorizontal: 8,
-    },
-    momoActionBtnScan: {
-        flexGrow: 1.2,
-        minWidth: 110,
-        minHeight: 36,
-        borderRadius: 10,
-        backgroundColor: '#FCE7F3',
         justifyContent: 'center',
         alignItems: 'center',
         paddingHorizontal: 8,

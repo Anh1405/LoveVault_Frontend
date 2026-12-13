@@ -1015,6 +1015,7 @@ export interface CoupleGoalItem {
   isCompleted: boolean;
   isMomoLinked?: boolean;
   currentAmount: number;
+  amountBeforeComplete?: number | null; // số tiền trước khi tick, đi cùng mục tiêu lên server
   targetAmount: number;
   unitLabel: string;
   notifyTime: string;
@@ -2747,7 +2748,10 @@ export function useCoupleWorkspace() {
             updatedGoalRecord = {
               ...g,
               isCompleted: nextCompleted,
-              currentAmount: nextCompleted ? g.targetAmount : restoredAmount ?? g.currentAmount,
+              currentAmount: nextCompleted
+                  ? g.targetAmount
+                  : g.amountBeforeComplete ?? restoredAmount ?? g.currentAmount,
+              amountBeforeComplete: nextCompleted ? g.currentAmount : null,
             };
             return updatedGoalRecord;
           });
