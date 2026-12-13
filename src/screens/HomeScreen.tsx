@@ -134,24 +134,68 @@ const PAGE_SWITCH_PADDING = 3;
 
 const EMPTY_LIST: never[] = [];
 
-const downloadMediaOnWeb = async (mediaItem: CoupleMediaItem) => {
+const isIosStandalonePwa = () =>
+    typeof window !== 'undefined' &&
+    Boolean((window.navigator as any).standalone);
+
+const fetchMediaAsFile = async (mediaItem: CoupleMediaItem): Promise<File> => {
     const url = mediaItem.remoteUrl || mediaItem.uri;
-    const ext = mediaItem.mediaType === 'VIDEO' ? 'mp4' : 'jpg';
+    const isVideo = mediaItem.mediaType === 'VIDEO';
+    const ext = isVideo ? 'mp4' : 'jpg';
+    const fallbackMime = isVideo ? 'video/mp4' : 'image/jpeg';
+
+    const res = await fetch(url, url.startsWith('http') ? { mode: 'cors' } : undefined);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const blob = await res.blob();
+    const mime =
+        blob.type && blob.type !== 'application/octet-stream' ? blob.type : fallbackMime;
+
+    return new File([blob], `lovevault_${Date.now()}.${ext}`, { type: mime });
+};
+
+const downloadMediaOnWeb = async (
+    mediaItem: CoupleMediaItem,
+    prefetchedFile?: File | null,
+): Promise<'DONE' | 'TAP_AGAIN' | 'FAILED'> => {
+    const url = mediaItem.remoteUrl || mediaItem.uri;
+    const nav = navigator as any;
+
     try {
-        const res = await fetch(url);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const blob = await res.blob();
-        const objectUrl = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = objectUrl;
-        link.download = `lovevault_${Date.now()}.${ext}`;
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-        setTimeout(() => URL.revokeObjectURL(objectUrl), 10000);
+        const file = prefetchedFile || (await fetchMediaAsFile(mediaItem));
+
+        if (nav.canShare?.({ files: [file] })) {
+            try {
+                await nav.share({ files: [file] });
+                return 'DONE';
+            } catch (shareErr: any) {
+                if (shareErr?.name === 'AbortError') return 'DONE';
+                if (shareErr?.name === 'NotAllowedError') {
+                    return 'TAP_AGAIN';
+                }
+                console.warn('[album] share thất bại, chuyển sang tải link:', shareErr);
+            }
+        }
+
+        if (!isIosStandalonePwa()) {
+            const objectUrl = URL.createObjectURL(file);
+            const link = document.createElement('a');
+            link.href = objectUrl;
+            link.download = file.name;
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            setTimeout(() => URL.revokeObjectURL(objectUrl), 10000);
+            return 'DONE';
+        }
+
+        return 'FAILED';
     } catch (error) {
-        console.warn('Tải trực tiếp thất bại (thường do CORS), mở tab mới:', error);
-        window.open(url, '_blank', 'noopener');
+        console.warn('[album] tải trực tiếp thất bại (thường do CORS):', error);
+        if (!isIosStandalonePwa()) {
+            window.open(url, '_blank', 'noopener');
+            return 'DONE';
+        }
+        return 'FAILED';
     }
 };
 
@@ -875,6 +919,38 @@ export const HomeScreen = () => {
     const [tempAnnivDate, setTempAnnivDate] = useState<Date>(new Date());
 
     const [selectedMedia, setSelectedMedia] = useState<AlbumMediaWithCategory | null>(null);
+    const [readyDownloadFile, setReadyDownloadFile] = useState<{
+        id: string;
+        file: File;
+    } | null>(null);
+    const [downloadingMedia, setDownloadingMedia] = useState(false);
+    const [downloadHint, setDownloadHint] = useState<string | null>(null);
+
+    useEffect(() => {
+        setDownloadHint(null);
+        if (Platform.OS !== 'web' || !selectedMedia) {
+            setReadyDownloadFile(null);
+            return;
+        }
+
+        let cancelled = false;
+        // Tự động preload ảnh (video lớn có thể tải khi bấm nút)
+        if (selectedMedia.mediaType === 'IMAGE') {
+            fetchMediaAsFile(selectedMedia)
+                .then((file) => {
+                    if (!cancelled) setReadyDownloadFile({ id: selectedMedia.id, file });
+                })
+                .catch(() => {
+                    if (!cancelled) setReadyDownloadFile(null);
+                });
+        } else {
+            setReadyDownloadFile(null);
+        }
+
+        return () => {
+            cancelled = true;
+        };
+    }, [selectedMedia]);
     const [pinUnlockInput, setPinUnlockInput] = useState('');
 
     const handleAutoScanMomoClipboard = useCallback(
@@ -3519,16 +3595,30 @@ export const HomeScreen = () => {
                         ]}
                     >
                         <ScrollView showsVerticalScrollIndicator={false} bounces={false}>
-                            {selectedMedia?.mediaType === 'IMAGE' && (
-                                <ExpoImage
-                                    source={{ uri: selectedMedia.remoteUrl || selectedMedia.uri }}
-                                    style={[styles.fullPreviewImage, { height: previewImageHeight }]}
-                                    contentFit="contain"
-                                    allowDownscaling={false}
-                                    transition={200}
-                                    cachePolicy="memory-disk"
-                                />
-                            )}
+                            {selectedMedia?.mediaType === 'IMAGE' &&
+                                (Platform.OS === 'web' ? (
+                                    React.createElement('img', {
+                                        src: selectedMedia.remoteUrl || selectedMedia.uri,
+                                        alt: selectedMedia.caption || 'Ảnh kỷ niệm',
+                                        style: {
+                                            width: '100%',
+                                            height: previewImageHeight,
+                                            objectFit: 'contain',
+                                            borderRadius: 12,
+                                            backgroundColor: '#0F172A',
+                                            display: 'block',
+                                        },
+                                    })
+                                ) : (
+                                    <ExpoImage
+                                        source={{ uri: selectedMedia.remoteUrl || selectedMedia.uri }}
+                                        style={[styles.fullPreviewImage, { height: previewImageHeight }]}
+                                        contentFit="contain"
+                                        allowDownscaling={false}
+                                        transition={200}
+                                        cachePolicy="memory-disk"
+                                    />
+                                ))}
 
                             {selectedMedia?.mediaType === 'VIDEO' && (
                                 <InlineVideoPlayer
@@ -3623,18 +3713,58 @@ export const HomeScreen = () => {
                                     })}
                                 </ScrollView>
                             </View>
-
+                            {Boolean(downloadHint) && (
+                                <Text
+                                    style={{
+                                        color: colors.primary,
+                                        fontSize: 12,
+                                        fontWeight: '600',
+                                        textAlign: 'center',
+                                        marginTop: 10,
+                                    }}
+                                >
+                                    {downloadHint}
+                                </Text>
+                            )}
                             <View style={styles.modalBottomButtons}>
                                 <Pressable
+                                    disabled={downloadingMedia}
                                     style={[styles.addBtn, { backgroundColor: colors.primary, flex: 1, minWidth: 90 }]}
-                                    onPress={() => {
-                                        if (selectedMedia) {
-                                            void handleDownloadMedia(selectedMedia);
+                                    onPress={async () => {
+                                        if (!selectedMedia) return;
+                                        if (Platform.OS !== 'web') {
+                                            await handleDownloadMedia(selectedMedia);
+                                            return;
+                                        }
+
+                                        setDownloadingMedia(true);
+                                        setDownloadHint(null);
+                                        try {
+                                            const cached =
+                                                readyDownloadFile?.id === selectedMedia.id ? readyDownloadFile.file : null;
+                                            let fileToUse = cached;
+
+                                            if (!fileToUse) {
+                                                // Nếu chưa có sẵn (vd video), tải về lưu vào state trước
+                                                fileToUse = await fetchMediaAsFile(selectedMedia);
+                                                setReadyDownloadFile({ id: selectedMedia.id, file: fileToUse });
+                                            }
+
+                                            const result = await downloadMediaOnWeb(selectedMedia, fileToUse);
+                                            if (result === 'TAP_AGAIN') {
+                                                setDownloadHint('Đã tải xong dữ liệu — bấm nút "⬇ Tải về" thêm 1 lần nữa để lưu.');
+                                            } else if (result === 'FAILED') {
+                                                setDownloadHint('Hãy nhấn giữ trực tiếp vào ảnh rồi chọn "Lưu hình ảnh".');
+                                            }
+                                        } catch {
+                                            setDownloadHint('Không tải được tự động (do CORS). Hãy nhấn giữ vào ảnh để lưu.');
+                                        } finally {
+                                            setDownloadingMedia(false);
                                         }
                                     }}
                                 >
                                     <Text style={{ color: '#FFFFFF', fontWeight: '600', fontSize: 12 }}>
-                                        ⬇ Tải về
+                                        {downloadingMedia ? 'Đang chuẩn bị...' : '⬇ Tải về'}
                                     </Text>
                                 </Pressable>
 
