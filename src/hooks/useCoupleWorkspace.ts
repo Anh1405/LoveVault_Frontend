@@ -2722,7 +2722,7 @@ export function useCoupleWorkspace() {
   );
 
   const toggleGoalCompletion = useCallback(
-      async (goalId: string) => {
+      async (goalId: string, restoredAmount?: number) => {
         void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
 
         let updatedGoalRecord: CoupleGoalItem | null = null;
@@ -2747,7 +2747,7 @@ export function useCoupleWorkspace() {
             updatedGoalRecord = {
               ...g,
               isCompleted: nextCompleted,
-              currentAmount: nextCompleted ? g.targetAmount : g.currentAmount,
+              currentAmount: nextCompleted ? g.targetAmount : restoredAmount ?? g.currentAmount,
             };
             return updatedGoalRecord;
           });
@@ -2762,6 +2762,20 @@ export function useCoupleWorkspace() {
               .patch(`/api/v1/couples/goals/${goalId}`, updatedGoalRecord)
               .catch(() => null);
         }
+      },
+      [workspaceKeys.GOALS, syncRoomSnapshotToCloud, finalizeList],
+  );
+
+  // Sửa một mục tiêu và đẩy luôn lên server (dùng khi hoàn tác giao dịch)
+  const updateGoalRecord = useCallback(
+      (goalId: string, patch: Partial<CoupleGoalItem>) => {
+        setGoals((prev) => {
+          const draft = prev.map((g) => (g.id === goalId ? { ...g, ...patch } : g));
+          const next = finalizeList('goals', prev, draft);
+          storage.setItem(workspaceKeys.GOALS, JSON.stringify(next)).catch(() => null);
+          void syncRoomSnapshotToCloud({ goals: next });
+          return next;
+        });
       },
       [workspaceKeys.GOALS, syncRoomSnapshotToCloud, finalizeList],
   );
@@ -3032,6 +3046,7 @@ export function useCoupleWorkspace() {
     deleteEvent,
     saveGoal,
     toggleGoalCompletion,
+    updateGoalRecord,
     deleteGoal,
     pickAndSaveMedia,
     deleteMedia,

@@ -363,6 +363,7 @@ export const HomeScreen = () => {
         deleteEvent,
         saveGoal,
         toggleGoalCompletion,
+        updateGoalRecord,
         deleteGoal,
         pickAndSaveMedia,
         deleteMedia,
@@ -733,25 +734,9 @@ export const HomeScreen = () => {
             delete nextMap[goal.id];
             await savePreCompleteMap(nextMap);
 
-            await toggleGoalCompletion(goal.id);
-            const updatedGoals = goals.map((g) =>
-                g.id === goal.id
-                    ? {
-                        ...g,
-                        isCompleted: false,
-                        currentAmount: restoredAmount,
-                    }
-                    : g,
-            );
-            await restoreWorkspaceBackup({ goals: updatedGoals });
+            await toggleGoalCompletion(goal.id, restoredAmount);
         },
-        [
-            preCompleteAmounts,
-            savePreCompleteMap,
-            toggleGoalCompletion,
-            goals,
-            restoreWorkspaceBackup,
-        ],
+        [preCompleteAmounts, savePreCompleteMap, toggleGoalCompletion],
     );
 
     // Hoàn tác một giao dịch chuyển nhầm / rút nhầm
@@ -766,18 +751,11 @@ export const HomeScreen = () => {
             const nextTxs = (goal.momoTransactions || []).filter((item) => item.id !== tx.id);
             const safeTarget = Math.max(1, Number(goal.targetAmount) || 1);
 
-            const updatedGoals = goals.map((g) =>
-                g.id === goal.id
-                    ? {
-                        ...g,
-                        currentAmount: nextCurrent,
-                        isCompleted: nextCurrent >= safeTarget,
-                        momoTransactions: nextTxs,
-                    }
-                    : g,
-            );
-
-            await restoreWorkspaceBackup({ goals: updatedGoals });
+            updateGoalRecord(goal.id, {
+                currentAmount: nextCurrent,
+                isCompleted: nextCurrent >= safeTarget,
+                momoTransactions: nextTxs,
+            });
             if (
                 lastUndoableTx &&
                 lastUndoableTx.goalId === goal.id &&
@@ -789,7 +767,7 @@ export const HomeScreen = () => {
             }
             void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
         },
-        [goals, restoreWorkspaceBackup, lastUndoableTx],
+        [updateGoalRecord, lastUndoableTx],
     );
     const [momoConfirmModal, setMomoConfirmModal] = useState<{
         visible: boolean;
@@ -2777,6 +2755,23 @@ export const HomeScreen = () => {
                                             }}
                                             resizeMode="contain"
                                         />
+                                        <Pressable
+                                            style={[styles.addBtn, { backgroundColor: '#A50064', marginTop: 8 }]}
+                                            onPress={() =>
+                                                void handleDownloadMedia({
+                                                    uri: buildDynamicMomoQrUrl({
+                                                        bankBin: momoFund?.qrBankBin || '971025',
+                                                        accountNo: momoFund!.holderPhone.trim(),
+                                                        accountName: momoFund?.qrAccountName || momoFund?.holderName,
+                                                        amount: Number(txAmountInput),
+                                                        note: txNoteInput.trim() || `Gop quy ${momoTxModal.goal?.title || ''}`,
+                                                    }),
+                                                    mediaType: 'IMAGE',
+                                                } as CoupleMediaItem)
+                                            }
+                                        >
+                                            <Text style={styles.addBtnText}>⬇ Lưu ảnh QR</Text>
+                                        </Pressable>
                                         <Text
                                             style={{
                                                 fontSize: 11,
@@ -2980,6 +2975,17 @@ export const HomeScreen = () => {
                                                         }}
                                                         resizeMode="contain"
                                                     />
+                                                    <Pressable
+                                                        style={[styles.addBtn, { backgroundColor: '#A50064', marginTop: 8 }]}
+                                                        onPress={() =>
+                                                            void handleDownloadMedia({
+                                                                uri: dynamicQrUrl,
+                                                                mediaType: 'IMAGE',
+                                                            } as CoupleMediaItem)
+                                                        }
+                                                    >
+                                                        <Text style={styles.addBtnText}>⬇ Lưu ảnh QR</Text>
+                                                    </Pressable>
                                                     <Text
                                                         style={{
                                                             fontSize: 11,
