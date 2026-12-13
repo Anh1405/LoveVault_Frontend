@@ -189,6 +189,46 @@ const handleDownloadMedia = async (mediaItem: CoupleMediaItem) => {
     }
 };
 
+// Ảnh QR: trên web dùng thẻ <img> thật để có thể nhấn giữ -> "Lưu hình ảnh"
+const QrImage = ({ uri, width, height }: { uri: string; width: number; height: number }) => {
+    const style = { width, height, borderRadius: 12, backgroundColor: '#FFFFFF' };
+    return Platform.OS === 'web' ? (
+        React.createElement('img', { src: uri, alt: 'Mã QR', style: { ...style, objectFit: 'contain' } })
+    ) : (
+        <Image source={{ uri }} style={style} resizeMode="contain" />
+    );
+};
+
+const saveQrImage = async (uri: string) => {
+    if (Platform.OS !== 'web') {
+        await handleDownloadMedia({ uri, mediaType: 'IMAGE' } as CoupleMediaItem);
+        return;
+    }
+    try {
+        const res = await fetch(uri);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const blob = await res.blob();
+        const file = new File([blob], `lovevault_qr_${Date.now()}.png`, { type: blob.type || 'image/png' });
+        const nav = navigator as any;
+        // Điện thoại: mở bảng chia sẻ để chọn "Lưu hình ảnh"
+        if (nav.canShare?.({ files: [file] })) {
+            await nav.share({ files: [file] });
+            return;
+        }
+        const objectUrl = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = objectUrl;
+        link.download = file.name;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(objectUrl), 10000);
+    } catch (error: any) {
+        if (error?.name === 'AbortError') return; // người dùng tự đóng bảng chia sẻ
+        window.alert('Trình duyệt không cho tải trực tiếp. Hãy nhấn giữ vào mã QR rồi chọn "Lưu hình ảnh".');
+    }
+};
+
 const InlineVideoPlayer: React.FC<{ uri: string; height: number }> = ({ uri, height }) => {
     const player = useVideoPlayer(uri, (p) => {
         p.loop = false;
@@ -286,7 +326,7 @@ const openVietQrBankingApp = async (params: {
     void copyTextSafely(acc); // không await, để không mất thao tác bấm
 
     if (Platform.OS === 'web') {
-        window.open(url, '_blank', 'noopener,noreferrer');
+        window.location.assign(url); // mở ngay trên tab hiện tại, tab mới hay bị chặn mở app
         return;
     }
 
@@ -2734,40 +2774,30 @@ export const HomeScreen = () => {
                                 Number(txAmountInput) > 0 &&
                                 Boolean(momoFund?.holderPhone?.trim()) && (
                                     <View style={{ alignItems: 'center', marginTop: 12 }}>
-                                        <Image
-                                            source={{
-                                                uri: buildDynamicMomoQrUrl({
-                                                    bankBin: momoFund?.qrBankBin || '971025',
-                                                    accountNo: momoFund!.holderPhone.trim(),
-                                                    accountName:
-                                                        momoFund?.qrAccountName || momoFund?.holderName,
-                                                    amount: Number(txAmountInput),
-                                                    note:
-                                                        txNoteInput.trim() ||
-                                                        `Gop quy ${momoTxModal.goal?.title || ''}`,
-                                                }),
-                                            }}
-                                            style={{
-                                                width: 200,
-                                                height: 230,
-                                                borderRadius: 12,
-                                                backgroundColor: '#FFFFFF',
-                                            }}
-                                            resizeMode="contain"
+                                        <QrImage
+                                            uri={buildDynamicMomoQrUrl({
+                                                bankBin: momoFund?.qrBankBin || '971025',
+                                                accountNo: momoFund!.holderPhone.trim(),
+                                                accountName:
+                                                    momoFund?.qrAccountName || momoFund?.holderName,
+                                                amount: Number(txAmountInput),
+                                                note:
+                                                    txNoteInput.trim() ||
+                                                    `Gop quy ${momoTxModal.goal?.title || ''}`,
+                                            })}
+                                            width={200}
+                                            height={230}
                                         />
                                         <Pressable
                                             style={[styles.addBtn, { backgroundColor: '#A50064', marginTop: 8 }]}
                                             onPress={() =>
-                                                void handleDownloadMedia({
-                                                    uri: buildDynamicMomoQrUrl({
-                                                        bankBin: momoFund?.qrBankBin || '971025',
-                                                        accountNo: momoFund!.holderPhone.trim(),
-                                                        accountName: momoFund?.qrAccountName || momoFund?.holderName,
-                                                        amount: Number(txAmountInput),
-                                                        note: txNoteInput.trim() || `Gop quy ${momoTxModal.goal?.title || ''}`,
-                                                    }),
-                                                    mediaType: 'IMAGE',
-                                                } as CoupleMediaItem)
+                                                void saveQrImage(buildDynamicMomoQrUrl({
+                                                    bankBin: momoFund?.qrBankBin || '971025',
+                                                    accountNo: momoFund!.holderPhone.trim(),
+                                                    accountName: momoFund?.qrAccountName || momoFund?.holderName,
+                                                    amount: Number(txAmountInput),
+                                                    note: txNoteInput.trim() || `Gop quy ${momoTxModal.goal?.title || ''}`,
+                                                }))
                                             }
                                         >
                                             <Text style={styles.addBtnText}>⬇ Lưu ảnh QR</Text>
@@ -2781,8 +2811,7 @@ export const HomeScreen = () => {
                                                 textAlign: 'center',
                                             }}
                                         >
-                                            Mở nhanh App Ngân hàng / MoMo (tự điền{' '}
-                                            {Number(txAmountInput).toLocaleString('vi-VN')}đ):
+                                            Mở nhanh App Ngân hàng / MoMo (quét ảnh QR để có sẵn số tiền):
                                         </Text>
                                         <View
                                             style={{
@@ -2965,23 +2994,11 @@ export const HomeScreen = () => {
                                         <>
                                             {dynamicQrUrl && (
                                                 <View style={{ alignItems: 'center', marginVertical: 8 }}>
-                                                    <Image
-                                                        source={{ uri: dynamicQrUrl }}
-                                                        style={{
-                                                            width: 215,
-                                                            height: 245,
-                                                            borderRadius: 12,
-                                                            backgroundColor: '#FFFFFF',
-                                                        }}
-                                                        resizeMode="contain"
-                                                    />
+                                                    <QrImage uri={dynamicQrUrl} width={215} height={245} />
                                                     <Pressable
                                                         style={[styles.addBtn, { backgroundColor: '#A50064', marginTop: 8 }]}
                                                         onPress={() =>
-                                                            void handleDownloadMedia({
-                                                                uri: dynamicQrUrl,
-                                                                mediaType: 'IMAGE',
-                                                            } as CoupleMediaItem)
+                                                            void saveQrImage(dynamicQrUrl)
                                                         }
                                                     >
                                                         <Text style={styles.addBtnText}>⬇ Lưu ảnh QR</Text>
@@ -2995,8 +3012,7 @@ export const HomeScreen = () => {
                                                             textAlign: 'center',
                                                         }}
                                                     >
-                                                        Chạm chọn App bên dưới để tự mở và điền sẵn{' '}
-                                                        {momoConfirmModal.amount.toLocaleString('vi-VN')}đ:
+                                                        Lưu ảnh QR rồi quét trong app để có sẵn số tiền. Các nút dưới chỉ để mở nhanh app:
                                                     </Text>
 
                                                     <View
