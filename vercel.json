@@ -1,0 +1,5 @@
+{
+  "rewrites": [
+    { "source": "/vietqr-img/:path*", "destination": "https://img.vietqr.io/:path*" }
+  ]
+}

@@ -205,15 +205,22 @@ const saveQrImage = async (uri: string) => {
         return;
     }
     try {
-        const res = await fetch(uri);
+        // Lấy ảnh qua chính domain của web (rewrite trong vercel.json) để không bị chặn CORS
+        const res = await fetch(uri.replace('https://img.vietqr.io/', '/vietqr-img/'));
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const blob = await res.blob();
-        const file = new File([blob], `lovevault_qr_${Date.now()}.png`, { type: blob.type || 'image/png' });
+        if (!blob.type.startsWith('image/')) throw new Error(`Không phải ảnh: ${blob.type}`);
+        const file = new File([blob], `lovevault_qr_${Date.now()}.png`, { type: blob.type });
         const nav = navigator as any;
-        // Điện thoại: mở bảng chia sẻ để chọn "Lưu hình ảnh"
+        // Điện thoại: mở bảng chia sẻ; chia sẻ lỗi thì chuyển sang tải xuống
         if (nav.canShare?.({ files: [file] })) {
-            await nav.share({ files: [file] });
-            return;
+            try {
+                await nav.share({ files: [file] });
+                return;
+            } catch (shareError: any) {
+                if (shareError?.name === 'AbortError') return; // người dùng tự đóng
+                console.warn('[qr] share thất bại:', shareError);
+            }
         }
         const objectUrl = URL.createObjectURL(blob);
         const link = document.createElement('a');
@@ -224,7 +231,7 @@ const saveQrImage = async (uri: string) => {
         link.remove();
         setTimeout(() => URL.revokeObjectURL(objectUrl), 10000);
     } catch (error: any) {
-        if (error?.name === 'AbortError') return; // người dùng tự đóng bảng chia sẻ
+        console.warn('[qr] tải ảnh thất bại:', error);
         window.alert('Trình duyệt không cho tải trực tiếp. Hãy nhấn giữ vào mã QR rồi chọn "Lưu hình ảnh".');
     }
 };
@@ -271,14 +278,7 @@ const copyTextSafely = async (text: string): Promise<boolean> => {
     }
 };
 const QUICK_BANK_APPS = [
-    { id: 'momo', label: 'Ví MoMo', bg: '#A50064', color: '#FFFFFF' },
-    { id: 'mb', label: 'MBBank', bg: '#1D4ED8', color: '#FFFFFF' },
-    { id: 'vcb', label: 'Vietcombank', bg: '#15803D', color: '#FFFFFF' },
-    { id: 'tcb', label: 'Techcombank', bg: '#DC2626', color: '#FFFFFF' },
-    { id: 'bidv', label: 'BIDV', bg: '#0369A1', color: '#FFFFFF' },
-    { id: 'acb', label: 'ACB', bg: '#2563EB', color: '#FFFFFF' },
-    { id: 'tpb', label: 'TPBank', bg: '#7E22CE', color: '#FFFFFF' },
-    { id: 'vpb', label: 'VPBank', bg: '#047857', color: '#FFFFFF' },
+    { id: 'momo', label: 'Mở ví MoMo', bg: '#A50064', color: '#FFFFFF' },
 ] as const;
 
 const stripVietnameseAccents = (str: string): string =>
@@ -2811,7 +2811,7 @@ export const HomeScreen = () => {
                                                 textAlign: 'center',
                                             }}
                                         >
-                                            Mở nhanh App Ngân hàng / MoMo (quét ảnh QR để có sẵn số tiền):
+                                            Lưu ảnh QR rồi quét trong MoMo để có sẵn số tiền:
                                         </Text>
                                         <View
                                             style={{
@@ -3012,7 +3012,7 @@ export const HomeScreen = () => {
                                                             textAlign: 'center',
                                                         }}
                                                     >
-                                                        Lưu ảnh QR rồi quét trong app để có sẵn số tiền. Các nút dưới chỉ để mở nhanh app:
+                                                        Lưu ảnh QR rồi quét trong MoMo để có sẵn số tiền:
                                                     </Text>
 
                                                     <View
