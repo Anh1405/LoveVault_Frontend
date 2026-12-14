@@ -27,6 +27,7 @@ import {
     analyzeLoveGifIntent,
     encodeGifComment,
     fetchGiphySuggestions,
+    getGiphyHealth,
     learnLoveGif,
     parseGifComment,
     searchGiphy,
@@ -78,6 +79,7 @@ export const LocketCommentSheet: React.FC<LocketCommentSheetProps> = ({
         intent: LoveGifIntent | null;
         items: LoveGifThumb[];
         loading: boolean;
+        error?: string;
     }>({ intent: null, items: [], loading: false });
     const [dismissedDraft, setDismissedDraft] = useState('');
 
@@ -221,7 +223,13 @@ export const LocketCommentSheet: React.FC<LocketCommentSheetProps> = ({
 
             void fetchGiphySuggestions(intent).then((items) => {
                 if (cancelled) return;
-                setSuggestState({ intent, items, loading: false });
+                const health = getGiphyHealth();
+                setSuggestState({
+                    intent,
+                    items,
+                    loading: false,
+                    error: items.length === 0 && !health.ok ? health.message : '',
+                });
             });
         }, 420);
 
@@ -496,7 +504,7 @@ export const LocketCommentSheet: React.FC<LocketCommentSheetProps> = ({
         Boolean(suggestState.intent) &&
         draft.trim().length >= 2 &&
         dismissedDraft !== draft.trim().toLowerCase() &&
-        (suggestState.loading || suggestState.items.length > 0);
+        (suggestState.loading || suggestState.items.length > 0 || Boolean(suggestState.error));
 
     return (
         <Modal
@@ -741,7 +749,11 @@ export const LocketCommentSheet: React.FC<LocketCommentSheetProps> = ({
                                 </Pressable>
                             </View>
 
-                            {suggestState.loading && suggestState.items.length === 0 ? (
+                            {!suggestState.loading && suggestState.items.length === 0 && suggestState.error ? (
+                                <Text style={{ fontSize: 12, color: colors.textSecondary, paddingVertical: 6 }}>
+                                    ⚠️ {suggestState.error}
+                                </Text>
+                            ) : suggestState.loading && suggestState.items.length === 0 ? (
                                 <View style={styles.gifLoadingRow}>
                                     <ActivityIndicator size="small" color={colors.primary} />
                                     <Text style={{ fontSize: 12, color: colors.textSecondary }}>

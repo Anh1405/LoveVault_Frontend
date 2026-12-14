@@ -48,7 +48,7 @@ const COUPLE_TOPICS: TopicRule[] = [
     {
         topic: 'giggle',
         headline: 'Tâm trạng: Cười tủm tỉm hihi 🤭',
-        queries: ['giggle cute hehe', 'cute shy giggle cat', 'hehe smile cute bear'],
+        queries: ['giggle hehe', 'cute giggle cat', 'shy smile cute'],
         triggers: [
             'hihi', 'hehe', 'hêhê', 'hí hí', 'hi hi', 'he he', 'hê hê', 'hì hì', 'híp híp',
             'ahihi', 'ahehe', 'cười nhẹ', 'cười mỉm', 'cười tủm', 'tủm tỉm', 'cười hì hì', 'cười hí hí',
@@ -58,7 +58,7 @@ const COUPLE_TOPICS: TopicRule[] = [
     {
         topic: 'laugh',
         headline: 'Tâm trạng: Cười lớn haha 😂',
-        queries: ['laughing hard funny', 'haha laughing cat meme', 'laughing reaction meme'],
+        queries: ['laughing', 'haha laughing meme', 'laughing cat'],
         triggers: [
             'haha', 'ha ha', 'há há', 'kaka', 'ka ka', 'kha kha', 'khà khà', 'ahaha',
             'cười', 'cười lớn', 'cười to', 'buồn cười', 'mắc cười', 'mắc cười quá', 'hài', 'hài quá',
@@ -69,12 +69,7 @@ const COUPLE_TOPICS: TopicRule[] = [
     {
         topic: 'dead',
         headline: 'Tâm trạng: Hài muốn xỉu 💀',
-        queries: [
-            'dead laughing cat meme',
-            'crying laughing funny meme',
-            'i cant breathe laughing',
-            'rolling on floor laughing funny',
-        ],
+        queries: ['dying laughing', 'cant breathe laughing', 'rolling on floor laughing'],
         triggers: [
             'vãi', 'vãi chưởng', 'vãi lúa', 'vãi nồi', 'vãi cả', 'vcl', 'vkl', 'vl', 'vler',
             'xỉu', 'xỉu ngang', 'xỉu up xỉu down', 'cười xỉu', 'cười bò', 'cười ẻ', 'cười ỉa', 'cười sml',
@@ -87,7 +82,7 @@ const COUPLE_TOPICS: TopicRule[] = [
     {
         topic: 'tease',
         headline: 'Tâm trạng: Trêu một chút 😝',
-        queries: ['teasing tongue out cute playful', 'leu leu tease meme', 'playful smug cat'],
+        queries: ['teasing tongue out', 'playful teasing cute'],
         triggers: [
             'lêu lêu', 'lêu', 'trêu', 'trêu ghẹo', 'trêu chút', 'chọc', 'chọc ghẹo', 'nhây', 'nhây quá',
             'đểu', 'cười đểu', 'tinh nghịch', 'bày trò',
@@ -99,12 +94,7 @@ const COUPLE_TOPICS: TopicRule[] = [
     {
         topic: 'love',
         headline: 'Tâm trạng: Thả tim & Yêu thương 💕',
-        queries: [
-            'cute couple love heart hug',
-            'bubu dudu love',
-            'milk and mocha bear love',
-            'cute cat love heart',
-        ],
+        queries: ['love you cute couple', 'bubu dudu love', 'cute love heart'],
         triggers: [
             'yêu', 'iu', 'iu quá', 'iu dợ', 'yêu ghê', 'thương', 'thw', 'tim', 'love', 'luv', 'thích', 'crush',
             'mãi iu', 'vợ ơi', 'chồng ơi', 'bé ơi', 'bồ ơi', 'cưng', 'cưng quá', 'cưng xỉu', 'moa moa',
@@ -117,7 +107,7 @@ const COUPLE_TOPICS: TopicRule[] = [
     {
         topic: 'miss',
         headline: 'Tâm trạng: Nhớ nhung 🥺',
-        queries: ['miss you cute cat love', 'miss you bubu dudu', 'missing you sad cute'],
+        queries: ['miss you', 'missing you cute', 'miss you bubu dudu'],
         triggers: [
             'nhớ', 'nhớ quá', 'nhớ qué', 'nhớ ghê', 'nhớ dữ', 'nhớ ơi là nhớ', 'nhớ muốn xỉu', 'nhớ muốn chết',
             'nhung nhớ', 'mong', 'miss', 'miss u', 'cô đơn', 'về chưa', 'đâu rồi', 'đâu gòi', 'đâu òi',
@@ -128,7 +118,7 @@ const COUPLE_TOPICS: TopicRule[] = [
     {
         topic: 'hug',
         headline: 'Tâm trạng: Muốn ôm một cái 🫂',
-        queries: ['cute warm hug couple cuddle', 'bubu dudu hug', 'milk and mocha bear hug'],
+        queries: ['hug cute', 'bubu dudu hug', 'cuddle couple'],
         triggers: [
             'ôm', 'ôm ôm', 'hug', 'vỗ về', 'an ủi', 'dỗ', 'dỗ đi', 'mệt quá', 'mệt mỏi', 'mệt xỉu',
             'áp lực', 'đuối', 'đuối quá', 'ốm', 'bệnh rồi', 'stress',
@@ -138,14 +128,14 @@ const COUPLE_TOPICS: TopicRule[] = [
     {
         topic: 'kiss',
         headline: 'Tâm trạng: Hôn gió 😘',
-        queries: ['cute blow kiss love', 'bubu dudu kiss', 'kiss mwah cute cat'],
+        queries: ['blow kiss', 'kiss cute', 'bubu dudu kiss'],
         triggers: ['hôn', 'hun', 'chụt', 'chụt chụt', 'kiss', 'moah', 'muah', 'mlem môi', 'thơm cái'],
         fallbackIds: ['G3va31oEEnIkM', 'bGm9FuBCGg4SY', 'zkppEMFvRX5FC'],
     },
     {
         topic: 'beg',
         headline: 'Tâm trạng: Làm nũng nè 🥹',
-        queries: ['please puppy eyes cute', 'begging cute cat please', 'pretty please cute bear'],
+        queries: ['please puppy eyes', 'begging please cute'],
         triggers: [
             'nũng', 'nũng nịu', 'làm nũng', 'đi mà', 'đi mờ', 'nha nha', 'pls', 'plz', 'please',
             'xin xỏ', 'cho xin', 'cho em xin', 'cho anh xin', 'cầu xin', 'chiều em', 'chiều anh',
@@ -155,7 +145,7 @@ const COUPLE_TOPICS: TopicRule[] = [
     {
         topic: 'shy',
         headline: 'Tâm trạng: Ngại ngùng & Đáng yêu 😳',
-        queries: ['cute shy blush love', 'blushing cute bear', 'shy hide face cat'],
+        queries: ['blushing shy', 'cute shy love'],
         triggers: [
             'ngại', 'ngại quá', 'xấu hổ', 'đỏ mặt', 'đáng yêu', 'đáng iu', 'dễ thương', 'dễ thưn', 'cute',
             'xinh', 'xinh quá', 'xinh xỉu', 'đẹp trai', 'khen', 'simp', 'thẹn', 'thẹn thùng', 'mắc cỡ',
@@ -168,7 +158,7 @@ const COUPLE_TOPICS: TopicRule[] = [
     {
         topic: 'pout',
         headline: 'Tâm trạng: Hơi dỗi rồi nha 😤',
-        queries: ['cute pout angry cat couple', 'bubu dudu angry', 'hmph pout cute'],
+        queries: ['pout angry cute', 'sulking', 'bubu dudu angry'],
         triggers: [
             'dỗi', 'giận', 'giận rồi', 'tức', 'tức á', 'ghét', 'ghéc', 'ghét ghê', 'ghét ghê á', 'hong thèm',
             'không thèm', 'khum thèm', 'hong chịu', 'không chịu', 'bo xì', 'nghỉ chơi', 'xí', 'hứ', 'hứ hứ',
@@ -180,7 +170,7 @@ const COUPLE_TOPICS: TopicRule[] = [
     {
         topic: 'jealous',
         headline: 'Tâm trạng: Ghen nha 😒',
-        queries: ['jealous side eye cute', 'jealous suspicious cat', 'side eye look meme'],
+        queries: ['jealous side eye', 'jealous cute'],
         triggers: [
             'ghen', 'ghen tuông', 'ghen rồi', 'ghen ghê', 'ghen tị', 'ai vậy', 'ai dạ', 'ai đấy',
             'đi với ai', 'nhắn với ai', 'với ai',
@@ -190,7 +180,7 @@ const COUPLE_TOPICS: TopicRule[] = [
     {
         topic: 'sorry',
         headline: 'Tâm trạng: Xin lỗi & Năn nỉ 🙏',
-        queries: ['cute sorry puppy eyes please', 'sorry bubu dudu', 'apologize cute cat'],
+        queries: ['sorry cute', 'apologize puppy eyes', 'sorry bubu dudu'],
         triggers: [
             'xin lỗi', 'xin lũi', 'xin nhỗi', 'sorry', 'sr', 'sory', 'năn nỉ', 'tha lỗi', 'đừng giận',
             'đừng dỗi', 'hết giận chưa', 'biết lỗi', 'biết lũi', 'em sai rồi', 'anh sai rồi', 'tui sai',
@@ -203,7 +193,7 @@ const COUPLE_TOPICS: TopicRule[] = [
     {
         topic: 'cry',
         headline: 'Tâm trạng: Tủi thân & Khóc nhè 😭',
-        queries: ['crying sad cute cat', 'crying bubu dudu', 'sad cute hamster'],
+        queries: ['crying cute', 'sad crying cat', 'crying bubu dudu'],
         triggers: [
             'khóc', 'khóc ròng', 'khóc lóc', 'huhu', 'hu hu', 'hic', 'hix', 'hức', 'hức hức', 'buồn', 'bùn',
             'bùn quá', 'buồn quá', 'buồn ghê', 'tủi', 'tủi thân', 'oan', 'đau lòng', 'rớt nước mắt', 'sad',
@@ -213,8 +203,8 @@ const COUPLE_TOPICS: TopicRule[] = [
     },
     {
         topic: 'sigh',
-        headline: 'Tâm trạng: Hết pin, thở dài 😮‍💨',
-        queries: ['tired sigh cute cat', 'exhausted lazy cat meme', 'low battery tired meme'],
+        headline: 'Tâm trạng: Thở dài haizz 😮‍💨',
+        queries: ['sigh', 'sigh tired cat', 'sigh exhausted'],
         triggers: [
             'haiz', 'haizz', 'hazz', 'haz', 'hầy', 'hầy da', 'thở dài', 'chán', 'chán quá', 'chán ghê',
             'chán đời', 'nản', 'hết cứu', 'toang', 'xu cà na', 'ét ô ét', 'bất lực', 'mệt', 'oải', 'oải quá',
@@ -226,7 +216,7 @@ const COUPLE_TOPICS: TopicRule[] = [
     {
         topic: 'speechless',
         headline: 'Phản ứng: Cạn lời luôn 🙄',
-        queries: ['bruh facepalm cat', 'speechless eye roll meme', 'no words reaction meme'],
+        queries: ['speechless', 'bruh facepalm', 'no words'],
         triggers: [
             'bruh', 'cạn lời', 'cạn ngôn', 'hết nói nổi', 'hết nói', 'bó tay', 'đứng hình', 'vô tri',
             'nhạt', 'nhạt quá', 'xin thua', 'chịu luôn', 'chịu thua', 'ngán', 'ngán ngẩm', 'thôi rồi',
@@ -237,7 +227,7 @@ const COUPLE_TOPICS: TopicRule[] = [
     {
         topic: 'awkward',
         headline: 'Tâm trạng: Quê xệ, muốn độn thổ 😅',
-        queries: ['awkward embarrassed cringe', 'awkward monkey puppet', 'cringe awkward cat'],
+        queries: ['awkward', 'awkward cringe', 'awkward monkey puppet'],
         triggers: [
             'quê', 'quê xệ', 'quê quá', 'sượng', 'sượng trân', 'ngượng', 'ngượng quá', 'ngượng chín mặt',
             'cringe', 'cringey', 'độn thổ',
@@ -249,7 +239,7 @@ const COUPLE_TOPICS: TopicRule[] = [
     {
         topic: 'wow',
         headline: 'Cảm xúc: Ủa gì dạ 😳',
-        queries: ['shocked surprised cute cat', 'wait what confused meme', 'omg shocked reaction'],
+        queries: ['shocked', 'omg wow surprised', 'wait what'],
         triggers: [
             'ủa', 'ủa alo', 'alo', 'hả', 'gì dạ', 'gì dợ', 'gì zậy', 'trời ơi', 'trời đất', 'trời đất ơi',
             'u là trời', 'omg', 'oh my god', 'wow', 'wtf', 'wth', 'what', 'hết hồn', 'hú hồn', 'giật mình',
@@ -262,14 +252,14 @@ const COUPLE_TOPICS: TopicRule[] = [
     {
         topic: 'sus',
         headline: 'Tâm trạng: Nghi nghi 🤨',
-        queries: ['suspicious sus cat look', 'hmm thinking suspicious meme', 'sus side eye cat'],
+        queries: ['suspicious', 'sus side eye'],
         triggers: ['hmm', 'sus', 'khả nghi', 'nghi quá', 'sai sai', 'có gì đó sai sai', 'thấy sai sai'],
         fallbackIds: [],
     },
     {
         topic: 'excited',
         headline: 'Tâm trạng: Hóng & Phấn khích 🎉',
-        queries: ['excited happy dance cute', 'lets go hype celebrate cat', 'yay excited jumping'],
+        queries: ['excited', 'lets go celebrate', 'happy dance'],
         triggers: [
             'hóng quá', 'hóng ghê', 'phấn khích', 'yeah', 'yay', 'lét gô', 'lets go', 'đi thôi', 'quẩy',
             'quẩy lên', 'hú hú', 'vui quá', 'vui ghê', 'vui vẻ', 'sướng quá', 'sướng ghê', 'đã quá',
@@ -280,7 +270,7 @@ const COUPLE_TOPICS: TopicRule[] = [
     {
         topic: 'cheer',
         headline: 'Cổ vũ: Cố lên & Okela 👍',
-        queries: ['thumbs up approve cute cat', 'nice good job meme', 'slay yes queen cat'],
+        queries: ['thumbs up', 'good job', 'slay yes'],
         triggers: [
             'cố lên', 'cố lênn', 'cảm ơn', 'cám ơn', 'camon', 'thank', 'thanks', 'tks', 'ok', 'oke', 'oki',
             'okie', 'okela', 'oce', 'ô kê', 'ô kê la', 'oke luôn', 'ok luôn', 'okay', 'được', 'tuyệt',
@@ -296,7 +286,7 @@ const COUPLE_TOPICS: TopicRule[] = [
     {
         topic: 'busy',
         headline: 'Tâm trạng: Bận tối mặt 💻',
-        queries: ['busy working typing cat', 'working hard computer meme', 'overwhelmed busy cat typing'],
+        queries: ['busy working', 'typing fast', 'overwhelmed working'],
         triggers: [
             'bận quá', 'bận lắm', 'bận rộn', 'đang bận', 'đang họp', 'họp hành', 'tăng ca', 'deadline',
             'dí deadline', 'ngập deadline', 'ngập việc', 'nhiều việc quá', 'bù đầu', 'đi làm', 'làm việc',
@@ -306,7 +296,7 @@ const COUPLE_TOPICS: TopicRule[] = [
     {
         topic: 'omw',
         headline: 'Lời nhắn: Đang tới liền 🏃',
-        queries: ['running on my way cute', 'omw running cat', 'hurry running cute'],
+        queries: ['on my way', 'running hurry'],
         triggers: [
             'omw', 'on my way', 'đang tới', 'sắp tới', 'tới liền', 'tới rồi', 'tới đây', 'chờ xíu',
             'đợi xíu', 'chờ chút', 'đợi chút', 'chờ tui', 'đợi tui', 'đợi em', 'đợi anh', 'chạy liền',
@@ -317,7 +307,7 @@ const COUPLE_TOPICS: TopicRule[] = [
     {
         topic: 'sleep',
         headline: 'Lời chúc: Ngủ ngon nhé 🌙',
-        queries: ['cute good night sleepy', 'good night bubu dudu', 'sleepy cat good night'],
+        queries: ['good night', 'sleepy cute', 'good night bubu dudu'],
         triggers: [
             'ngủ', 'ngủ ngon', 'ngủ ngoan', 'buồn ngủ', 'bùn ngủ', 'đi ngủ', 'khò', 'khò khò', 'good night',
             'g9', 'oáp', 'mơ đẹp', 'ngủ nhé', 'ngủ đi', 'ngủ sớm', 'ngủ thôi', 'zzz',
@@ -327,7 +317,7 @@ const COUPLE_TOPICS: TopicRule[] = [
     {
         topic: 'morning',
         headline: 'Lời chào: Buổi sáng tốt lành ☀️',
-        queries: ['cute good morning wave', 'good morning bubu dudu', 'good morning cat cute'],
+        queries: ['good morning', 'good morning cute', 'good morning cat'],
         triggers: [
             'chào', 'chào buổi sáng', 'buổi sáng', 'good morning', 'hello', 'hi', 'hí lô', 'hế lô',
             'hí anh', 'hí em', 'dậy chưa', 'thức dậy', 'dậy đi', 'sáng rồi',
@@ -337,7 +327,7 @@ const COUPLE_TOPICS: TopicRule[] = [
     {
         topic: 'food',
         headline: 'Chủ đề: Đói bụng & Ăn uống 🍜',
-        queries: ['hungry food cute eating', 'yummy eating cute cat', 'hungry waiting food meme'],
+        queries: ['hungry', 'yummy eating', 'food craving'],
         triggers: [
             'đói', 'đói quá', 'đói xỉu', 'đói bụng', 'ăn gì', 'ăn cơm', 'ăn hong', 'ăn chưa', 'ăn cơm chưa',
             'ăn vặt', 'măm', 'măm măm', 'mlem', 'trà sữa', 'uống', 'thèm', 'ngon', 'bún', 'phở', 'gà rán',
@@ -349,7 +339,7 @@ const COUPLE_TOPICS: TopicRule[] = [
     {
         topic: 'date',
         headline: 'Chủ đề: Hẹn hò & Đi chơi ✨',
-        queries: ['excited date night couple', 'lets go date cute couple', 'going out excited cute'],
+        queries: ['date night couple', 'going out excited'],
         triggers: [
             'đi chơi', 'đi chơi hong', 'hẹn hò', 'hẹn hông', 'xem phim', 'đi xem phim', 'đi dạo', 'qua đón',
             'đón em', 'đón anh', 'gặp nhau', 'cuối tuần', 'đi biển', 'đi du lịch', 'đi đà lạt', 'chở em',
@@ -360,7 +350,7 @@ const COUPLE_TOPICS: TopicRule[] = [
     {
         topic: 'bye',
         headline: 'Lời chào: Bai bai 👋',
-        queries: ['cute bye bye wave', 'bye bubu dudu', 'bye cat wave'],
+        queries: ['bye bye wave', 'bye cute'],
         triggers: [
             'bye', 'bai', 'bai bai', 'bái bai', 'tạm biệt', 'pp', 'đi đây', 'gặp sau', 'off đây', 'off nha',
             'out đây', 'về đây', 'về nha', 'về thôi',
@@ -372,7 +362,7 @@ const COUPLE_TOPICS: TopicRule[] = [
     {
         topic: 'study',
         headline: 'Chủ đề: Cày bài, cố lên! 📚',
-        queries: ['studying hard cute cat', 'homework struggling meme', 'student studying focus typing'],
+        queries: ['studying', 'homework', 'student studying cat'],
         triggers: [
             'học bài', 'học', 'đi học', 'học thi', 'ôn bài', 'ôn thi', 'làm bài', 'làm bài tập', 'bài tập',
             'bài kiểm tra', 'kiểm tra', 'đi thi', 'sắp thi', 'thi cuối kỳ', 'thi giữa kỳ', 'đồ án', 'luận văn',
@@ -384,7 +374,7 @@ const COUPLE_TOPICS: TopicRule[] = [
     {
         topic: 'game',
         headline: 'Chủ đề: Cày game 🎮',
-        queries: ['gaming excited controller', 'playing video games meme', 'gamer rage funny'],
+        queries: ['gaming', 'video games excited', 'gamer rage'],
         triggers: [
             'chơi game', 'game', 'cày game', 'lên game', 'vào game', 'đánh game', 'liên quân', 'liên minh',
             'lmht', 'pubg', 'free fire', 'valorant', 'genshin', 'roblox', 'minecraft', 'tft', 'leo rank',
@@ -395,7 +385,7 @@ const COUPLE_TOPICS: TopicRule[] = [
     {
         topic: 'gym',
         headline: 'Chủ đề: Tập thể dục 💪',
-        queries: ['workout gym cute', 'flexing muscles funny', 'exercise tired cat'],
+        queries: ['workout', 'gym flex', 'exercise tired'],
         triggers: [
             'tập gym', 'gym', 'đi gym', 'tập thể dục', 'chạy bộ', 'đi bộ', 'yoga', 'tập luyện', 'đá bóng',
             'đá banh', 'đi bơi', 'cầu lông', 'pickleball', 'tập tạ',
@@ -405,14 +395,14 @@ const COUPLE_TOPICS: TopicRule[] = [
     {
         topic: 'shower',
         headline: 'Chủ đề: Đi tắm 🛁',
-        queries: ['taking a shower funny', 'bath time cute cat', 'shower singing meme'],
+        queries: ['shower', 'taking a bath', 'bath time cat'],
         triggers: ['đi tắm', 'đang tắm', 'tắm rửa', 'gội đầu', 'tắm xong', '=tắm'],
         fallbackIds: [],
     },
     {
         topic: 'cook',
         headline: 'Chủ đề: Vào bếp 🍳',
-        queries: ['cooking in kitchen cute', 'chef cooking funny cat', 'cooking disaster meme'],
+        queries: ['cooking', 'chef kitchen', 'cooking funny'],
         triggers: [
             'nấu ăn', 'nấu cơm', 'vào bếp', 'làm bánh', 'nướng bánh', 'nấu mì', 'nấu bữa', '=nấu', 'nấu nướng',
             'rửa chén', 'rửa bát',
@@ -422,7 +412,7 @@ const COUPLE_TOPICS: TopicRule[] = [
     {
         topic: 'rain',
         headline: 'Thời tiết: Trời mưa ☔',
-        queries: ['rainy day cute cat', 'raining cozy sad', 'umbrella rain cute'],
+        queries: ['rain', 'rainy day cozy', 'umbrella rain'],
         triggers: [
             '=mưa', 'trời mưa', 'mưa rồi', 'mưa to', 'mưa quá', 'đang mưa', 'dầm mưa', 'đội mưa', 'mưa lớn',
             'mưa gió', '=bão', '=ướt',
@@ -432,7 +422,7 @@ const COUPLE_TOPICS: TopicRule[] = [
     {
         topic: 'hot',
         headline: 'Thời tiết: Nóng chảy mỡ 🥵',
-        queries: ['so hot melting summer', 'heat wave sweating cat', 'too hot fan meme'],
+        queries: ['so hot', 'heat sweating', 'too hot fan'],
         triggers: [
             'nóng quá', 'nắng nóng', 'nóng chảy mỡ', 'nóng muốn xỉu', 'nắng quá', 'oi bức', 'nóng nực', '=nóng',
             'nóng ghê', 'nóng dữ', 'trời nóng',
@@ -442,7 +432,7 @@ const COUPLE_TOPICS: TopicRule[] = [
     {
         topic: 'cold',
         headline: 'Thời tiết: Lạnh run cầm cập 🥶',
-        queries: ['freezing cold shivering cat', 'cold winter blanket cute', 'so cold shivering meme'],
+        queries: ['freezing cold', 'shivering cold', 'cold blanket'],
         triggers: [
             'lạnh quá', 'lạnh run', 'trời lạnh', 'rét run', 'lạnh cóng', 'lạnh ghê', '=lạnh', '=rét', 'lạnh dữ',
             'gió mùa',
@@ -452,7 +442,7 @@ const COUPLE_TOPICS: TopicRule[] = [
     {
         topic: 'birthday',
         headline: 'Chủ đề: Sinh nhật 🎂',
-        queries: ['happy birthday cute', 'birthday party celebrate cat', 'happy birthday bubu dudu'],
+        queries: ['happy birthday', 'birthday celebrate', 'birthday cake'],
         triggers: [
             'sinh nhật', '=sn', 'happy birthday', 'hpbd', 'chúc mừng sinh nhật', 'tiệc sinh nhật', 'bánh kem',
             'thổi nến', 'tuổi mới',
@@ -462,14 +452,14 @@ const COUPLE_TOPICS: TopicRule[] = [
     {
         topic: 'gift',
         headline: 'Chủ đề: Quà tặng 🎁',
-        queries: ['surprise gift cute', 'giving gift present happy', 'gift box surprise cat'],
+        queries: ['gift surprise', 'present box'],
         triggers: ['=quà', 'tặng quà', 'quà tặng', 'món quà', 'bó hoa', 'tặng hoa', 'surprise', 'mua quà', 'quà gì', 'hộp quà'],
         fallbackIds: [],
     },
     {
         topic: 'shopping',
         headline: 'Chủ đề: Chốt đơn thôi 🛍️',
-        queries: ['shopping spree happy', 'shopping bags excited cat', 'take my money meme'],
+        queries: ['shopping', 'take my money', 'shopping bags'],
         triggers: [
             'mua sắm', 'đi shopping', 'shopping', 'chốt đơn', 'săn sale', 'sale', 'order', 'mua đồ', 'mua giày',
             'mua áo', 'giỏ hàng', 'freeship', 'lên đơn', 'thanh toán', 'shopee', 'tiktok shop', 'đi mua', 'mua gì',
@@ -480,7 +470,7 @@ const COUPLE_TOPICS: TopicRule[] = [
     {
         topic: 'movie',
         headline: 'Chủ đề: Cày phim 🍿',
-        queries: ['watching movie popcorn cat', 'movie night cozy couple', 'binge watching netflix meme'],
+        queries: ['watching movie popcorn', 'movie night', 'netflix binge'],
         triggers: [
             'netflix', 'phim', 'cày phim', 'xem netflix', 'phim hay', 'rạp phim', 'đi rạp', 'coi phim', 'phim ma',
             'phim hàn',
@@ -490,7 +480,7 @@ const COUPLE_TOPICS: TopicRule[] = [
     {
         topic: 'music',
         headline: 'Chủ đề: Nghe nhạc 🎧',
-        queries: ['listening to music headphones cat', 'dancing to music cute', 'singing karaoke funny'],
+        queries: ['listening to music', 'headphones dance', 'karaoke singing'],
         triggers: [
             'nghe nhạc', '=nhạc', 'bài hát', '=hát', 'karaoke', 'đi karaoke', 'tai nghe', 'playlist', 'spotify',
             '=nhảy', 'nhạc buồn', 'nhạc chill', 'hát hò',
@@ -500,7 +490,7 @@ const COUPLE_TOPICS: TopicRule[] = [
     {
         topic: 'traffic',
         headline: 'Chủ đề: Kẹt xe muốn khóc 🛵',
-        queries: ['traffic jam stuck car funny', 'stuck in traffic meme', 'driving angry cat'],
+        queries: ['traffic jam', 'stuck in traffic', 'driving angry'],
         triggers: [
             'kẹt xe', 'tắc đường', 'tắc xe', 'ùn tắc', 'lái xe', 'chạy xe', 'xe hư', 'hết xăng', 'thủng lốp',
             'đi xe', 'tắc nghẽn', '=kẹt', 'xe buýt', 'đi xe buýt', 'trễ xe',
@@ -510,7 +500,7 @@ const COUPLE_TOPICS: TopicRule[] = [
     {
         topic: 'late',
         headline: 'Báo động: Trễ rồi, chạy! ⏰',
-        queries: ['running late hurry panic', 'late for work running meme', 'oh no late panic cat'],
+        queries: ['running late', 'late panic', 'hurry running'],
         triggers: [
             '=trễ', 'trễ rồi', '=muộn rồi', 'muộn giờ', 'trễ giờ', 'trễ học', 'trễ làm', 'đi trễ', 'dậy trễ',
             'ngủ quên', 'lỡ giờ', '=muộn',
@@ -520,7 +510,7 @@ const COUPLE_TOPICS: TopicRule[] = [
     {
         topic: 'pets',
         headline: 'Chủ đề: Boss mèo, bé cún 🐾',
-        queries: ['cute cat playing', 'cute dog happy', 'funny pets cuteness'],
+        queries: ['cute cat', 'cute dog', 'funny pets'],
         triggers: [
             'mèo', 'con mèo', 'boss', 'cún', '=chó', 'con chó', 'cún con', 'mèo con', 'thú cưng', 'pet', 'chó con',
             'hamster',
@@ -530,7 +520,7 @@ const COUPLE_TOPICS: TopicRule[] = [
     {
         topic: 'sick',
         headline: 'Tâm trạng: Ốm yếu, cần được chăm 🤒',
-        queries: ['sick feeling unwell cute cat', 'get well soon cute', 'sick in bed blanket cat'],
+        queries: ['feeling sick', 'get well soon', 'sick in bed'],
         triggers: [
             'bị ốm', 'bị bệnh', 'đau đầu', 'đau bụng', 'bị sốt', '=sốt', 'cảm cúm', 'cảm rồi', 'bị cảm', 'sổ mũi',
             'nhức đầu', 'đau họng', 'bị ho', 'ho quá', 'mệt rã rời', 'không khỏe', 'không khoẻ', 'mới ốm',
@@ -541,7 +531,7 @@ const COUPLE_TOPICS: TopicRule[] = [
     {
         topic: 'chill',
         headline: 'Tâm trạng: Nằm nhà chill 🛋️',
-        queries: ['chilling at home lazy cat', 'netflix and chill cozy', 'lazy day couch'],
+        queries: ['chilling relax', 'lazy day', 'netflix and chill'],
         triggers: [
             'ở nhà', 'nằm nhà', 'chill', 'chill chill', 'thư giãn', 'nghỉ ngơi', 'được nghỉ', 'nghỉ lễ', 'nghỉ phép',
             'lướt tiktok', 'lướt facebook', 'lướt điện thoại', 'lướt mạng', 'nằm dài', 'nằm lướt', '=rảnh',
@@ -552,7 +542,7 @@ const COUPLE_TOPICS: TopicRule[] = [
     {
         topic: 'money',
         headline: 'Chủ đề: Tiền tiền tiền 💸',
-        queries: ['money rain rich happy', 'show me the money meme', 'broke no money cat'],
+        queries: ['money', 'make it rain money', 'broke'],
         triggers: [
             '=lương', 'có lương', 'nhận lương', '=tiền', 'hết tiền', '=nghèo', 'cháy túi', 'cháy ví', 'giàu',
             'trúng số', 'đại gia', 'tiền lương', 'được thưởng', 'thưởng tết', 'lì xì', 'hết tiền rồi',
@@ -562,7 +552,7 @@ const COUPLE_TOPICS: TopicRule[] = [
     {
         topic: 'think',
         headline: 'Tâm trạng: Đang suy nghĩ... 🤔',
-        queries: ['thinking hmm confused cat', 'pondering thinking meme', 'confused math calculation meme'],
+        queries: ['thinking', 'confused thinking', 'hmm pondering'],
         triggers: [
             'suy nghĩ', 'nghĩ gì', 'đang nghĩ', 'không biết', 'hong biết', 'không hiểu', 'hong hiểu', 'khó hiểu',
             'bối rối', 'phân vân', 'lăn tăn', 'ko biết', 'k biết', 'khum biết', 'chả biết', 'chẳng biết',
@@ -573,7 +563,7 @@ const COUPLE_TOPICS: TopicRule[] = [
     {
         topic: 'flex',
         headline: 'Tâm trạng: Khoe nhẹ thôi 😎',
-        queries: ['proud flex confident cool', 'smug confident cat', 'boss cool sunglasses'],
+        queries: ['flex confident', 'cool sunglasses', 'smug'],
         triggers: [
             'khoe', 'flex', 'tự hào', 'đỉnh chưa', '=chất', 'ngầu', 'ngầu quá', 'cool', 'bảnh', 'lên level', 'pro',
             'pro quá', 'đỉnh cao', 'vip', 'trùm', 'bá chủ',
@@ -583,7 +573,7 @@ const COUPLE_TOPICS: TopicRule[] = [
     {
         topic: 'ask',
         headline: 'Hỏi thăm: Đang làm gì đó? 👀',
-        queries: ['whats up curious cat', 'peeking curious cute', 'hello checking in cute'],
+        queries: ['whats up', 'curious peeking', 'hello cute'],
         triggers: [
             'đang làm gì', 'làm gì đó', 'làm gì vậy', 'làm gì dợ', 'làm gì đấy', 'đang đâu', 'ở đâu', 'đi đâu',
             'đang ở đâu', 'sao rồi', 'khỏe không', 'khoẻ không', 'thế nào rồi', 'dạo này sao', 'dạo này thế nào',
@@ -777,19 +767,8 @@ const isFiller = (word: string): boolean => FILLER.has(squash(stripMarks(word)))
 
 const findRule = (topic: string) => COUPLE_TOPICS.find((r) => r.topic === topic) || null;
 
-// Mỗi chủ đề có vài cách tìm (meme, mèo, gấu Bubu Dudu...). Chọn ngẫu nhiên 1 lần
-// cho cả phiên để kết quả ổn định khi người dùng đang gõ nhưng vẫn mới mẻ giữa các lần mở app.
-const pickedQuery = new Map<string, string>();
-const pickQuery = (rule: TopicRule): string => {
-    const list = rule.queries;
-    if (list.length <= 1) return list[0] || '';
-    let q = pickedQuery.get(rule.topic);
-    if (!q) {
-        q = list[Math.floor(Math.random() * list.length)];
-        pickedQuery.set(rule.topic, q);
-    }
-    return q;
-};
+// Query đầu tiên của mỗi chủ đề luôn là từ khóa sát nghĩa nhất; các query sau chỉ dùng dự phòng khi kết quả quá ít.
+const primaryQuery = (rule: TopicRule): string => rule.queries[0] || '';
 
 const matchRuleForText = (rawText: string): TopicRule | null => {
     const words = splitWords(rawText);
@@ -854,7 +833,7 @@ export const analyzeLoveGifIntent = (
     if (directRule) {
         return {
             topic: directRule.topic,
-            query: pickQuery(directRule),
+            query: primaryQuery(directRule),
             headline: directRule.headline,
         };
     }
@@ -870,7 +849,7 @@ export const analyzeLoveGifIntent = (
             if (ctxRule) {
                 return {
                     topic: ctxRule.topic,
-                    query: pickQuery(ctxRule),
+                    query: primaryQuery(ctxRule),
                     headline: `Trả lời · ${ctxRule.headline.replace(/^[^:]+:\s*/, '')}`,
                 };
             }
@@ -986,42 +965,149 @@ export const personalizeLoveGifs = async (
     return [...favList, ...rest].slice(0, 12);
 };
 
-// --- GỌI GIPHY API CÓ CACHE ---
-const giphyQueryCache = new Map<string, LoveGifThumb[]>();
+// --- KẾT NỐI GIPHY: chẩn đoán lỗi + cache bền (tiết kiệm lượt gọi của API key) ---
+declare const __DEV__: boolean | undefined;
+const dbg = (...args: unknown[]) => {
+    if (typeof __DEV__ !== 'undefined' && __DEV__) console.log('[GIPHY]', ...args);
+};
+
+export interface GiphyHealth {
+    ok: boolean;
+    status: number;
+    message: string;
+}
+let giphyHealth: GiphyHealth = { ok: true, status: 0, message: '' };
+
+/** Trạng thái lần gọi GIPHY gần nhất, để giao diện báo lỗi thay vì im lặng. */
+export const getGiphyHealth = (): GiphyHealth => giphyHealth;
+
+const explainStatus = (status: number): string => {
+    if (status === 429) return 'GIPHY hết lượt gọi (429). Key demo bị giới hạn, cần key riêng của bạn';
+    if (status === 401 || status === 403) return `GIPHY từ chối API key (${status}). Cần tạo key riêng tại developers.giphy.com`;
+    if (status >= 500) return `GIPHY đang lỗi tạm thời (${status})`;
+    return `GIPHY trả lỗi ${status}`;
+};
+
+const requestGiphy = async (url: string): Promise<LoveGifThumb[]> => {
+    let res: Response;
+    try {
+        res = await fetch(url);
+    } catch (e) {
+        giphyHealth = { ok: false, status: 0, message: 'Không kết nối được GIPHY (mất mạng hoặc bị chặn)' };
+        dbg('network error', e);
+        throw e;
+    }
+    if (!res.ok) {
+        giphyHealth = { ok: false, status: res.status, message: explainStatus(res.status) };
+        dbg('HTTP', res.status);
+        throw new Error(`Giphy HTTP ${res.status}`);
+    }
+    const json = await res.json();
+    giphyHealth = { ok: true, status: res.status, message: '' };
+    const rows: unknown[] = Array.isArray(json?.data) ? json.data : [];
+    return rows.map(toThumb).filter((x): x is LoveGifThumb => Boolean(x));
+};
+
+/** Gọi thử một lần để kiểm tra key + mạng (dùng khi debug): ok, mã HTTP, số GIF nhận được. */
+export const testGiphyConnection = async (
+    query = 'sigh',
+): Promise<GiphyHealth & { count: number }> => {
+    try {
+        const items = await requestGiphy(
+            `${GIPHY_SEARCH_ENDPOINT}?api_key=${encodeURIComponent(GIPHY_API_KEY)}&q=${encodeURIComponent(query)}&limit=5&rating=pg`,
+        );
+        return { ...giphyHealth, count: items.length };
+    } catch {
+        return { ...giphyHealth, count: 0 };
+    }
+};
+
+const GIPHY_CACHE_KEY = 'lovevault_giphy_cache_v1';
+const GIPHY_CACHE_TTL = 12 * 60 * 60 * 1000;
+type GiphyCache = Record<string, { t: number; items: LoveGifThumb[] }>;
+let memoryGiphyCache: GiphyCache | null = null;
+
+const loadGiphyCache = async (): Promise<GiphyCache> => {
+    if (memoryGiphyCache) return memoryGiphyCache;
+    memoryGiphyCache = {};
+    try {
+        const store = getStorage();
+        const raw = store ? await store.getItem(GIPHY_CACHE_KEY) : null;
+        const parsed = raw ? JSON.parse(raw) : null;
+        if (parsed && typeof parsed === 'object') memoryGiphyCache = parsed as GiphyCache;
+    } catch {
+        // Bỏ qua, dùng cache RAM
+    }
+    return memoryGiphyCache;
+};
+
+const saveGiphyCache = async (): Promise<void> => {
+    try {
+        const store = getStorage();
+        if (!store || !memoryGiphyCache) return;
+        const newest = Object.entries(memoryGiphyCache)
+            .sort((a, b) => b[1].t - a[1].t)
+            .slice(0, 80);
+        memoryGiphyCache = Object.fromEntries(newest);
+        await store.setItem(GIPHY_CACHE_KEY, JSON.stringify(memoryGiphyCache));
+    } catch {
+        // Bỏ qua lỗi lưu local
+    }
+};
+
+// Tìm một query: ưu tiên cache còn hạn; lỗi mạng/429 thì dùng cache cũ nếu có
+const searchQueryCached = async (query: string, topic: string): Promise<LoveGifThumb[]> => {
+    const key = query.toLowerCase();
+    const cache = await loadGiphyCache();
+    const hit = cache[key];
+    if (hit && hit.items.length > 0 && Date.now() - hit.t < GIPHY_CACHE_TTL) {
+        dbg('cache', query);
+        return hit.items;
+    }
+
+    // Chữ tiếng Việt thô (chủ đề 'free') mới cần lang=vi; query tiếng Anh thì để GIPHY tự xếp hạng
+    const lang = topic === 'free' && /[^\x00-\x7f]/.test(query) ? '&lang=vi' : '';
+    const url = `${GIPHY_SEARCH_ENDPOINT}?api_key=${encodeURIComponent(
+        GIPHY_API_KEY,
+    )}&q=${encodeURIComponent(query)}&limit=12&rating=pg${lang}`;
+
+    try {
+        const items = await requestGiphy(url);
+        dbg('query', JSON.stringify(query), '->', items.length, 'gif');
+        if (items.length > 0) {
+            cache[key] = { t: Date.now(), items };
+            void saveGiphyCache();
+        }
+        return items;
+    } catch (e) {
+        if (hit && hit.items.length > 0) return hit.items;
+        throw e;
+    }
+};
 
 export const fetchGiphySuggestions = async (
     intent: LoveGifIntent,
 ): Promise<LoveGifThumb[]> => {
-    const cacheKey = intent.query.toLowerCase();
-    const cached = giphyQueryCache.get(cacheKey);
-    if (cached && cached.length > 0) {
-        return personalizeLoveGifs(intent.topic, cached);
-    }
-
-    const rule = COUPLE_TOPICS.find((r) => r.topic === intent.topic);
+    const rule = findRule(intent.topic);
     const fallbackList = rule ? buildFallbackThumbs(rule) : [];
+    const alternates = rule ? rule.queries.filter((q) => q !== intent.query) : [];
 
+    let base: LoveGifThumb[] = [];
     try {
-        const url = `${GIPHY_SEARCH_ENDPOINT}?api_key=${encodeURIComponent(
-            GIPHY_API_KEY,
-        )}&q=${encodeURIComponent(intent.query)}&limit=12&rating=pg&lang=vi`;
-
-        const res = await fetch(url);
-        if (!res.ok) {
-            throw new Error(`Giphy HTTP ${res.status}`);
+        base = await searchQueryCached(intent.query, intent.topic);
+        // Kết quả ít quá thì mới thử thêm một query phụ (đỡ tốn lượt gọi)
+        if (base.length < 4 && alternates.length > 0) {
+            const extra = await searchQueryCached(alternates[0], intent.topic).catch(
+                () => [] as LoveGifThumb[],
+            );
+            const seen = new Set(base.map((g) => g.id));
+            base = [...base, ...extra.filter((g) => !seen.has(g.id))].slice(0, 12);
         }
-        const json = await res.json();
-        const rows = Array.isArray(json?.data) ? json.data : [];
-        const mapped = rows.map(toThumb).filter((x): x is LoveGifThumb => Boolean(x));
-
-        const finalBase = mapped.length > 0 ? mapped : fallbackList;
-        if (finalBase.length > 0) {
-            giphyQueryCache.set(cacheKey, finalBase);
-        }
-        return personalizeLoveGifs(intent.topic, finalBase);
     } catch {
-        return personalizeLoveGifs(intent.topic, fallbackList);
+        base = [];
     }
+
+    return personalizeLoveGifs(intent.topic, base.length > 0 ? base : fallbackList);
 };
 
 // --- TÌM GIF THỦ CÔNG (NÚT GIF) ---
@@ -1030,14 +1116,7 @@ export const searchGiphy = async (query: string): Promise<LoveGifThumb[]> => {
     const q = query.trim().slice(0, 50);
     const base = `api_key=${encodeURIComponent(GIPHY_API_KEY)}&limit=24&rating=pg`;
     const url = q
-        ? `${GIPHY_SEARCH_ENDPOINT}?${base}&q=${encodeURIComponent(q)}&lang=vi`
+        ? `${GIPHY_SEARCH_ENDPOINT}?${base}&q=${encodeURIComponent(q)}`
         : `${GIPHY_TRENDING_ENDPOINT}?${base}`;
-
-    const res = await fetch(url);
-    if (!res.ok) {
-        throw new Error(`Giphy HTTP ${res.status}`);
-    }
-    const json = await res.json();
-    const rows: unknown[] = Array.isArray(json?.data) ? json.data : [];
-    return rows.map(toThumb).filter((x): x is LoveGifThumb => Boolean(x));
+    return requestGiphy(url);
 };
