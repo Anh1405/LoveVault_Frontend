@@ -40,6 +40,8 @@ interface TopicRule {
  * - Gõ không dấu vẫn khớp (so với bản bỏ dấu), nên đừng thêm từ đơn mà bỏ dấu đi trùng từ phổ biến
  *   (ví dụ "bận" -> "ban" = "bạn", "đơ" -> "do"). Dùng cụm 2 từ trở lên cho những từ như vậy.
  * - Từ khóa dài (nhiều từ) luôn được xét trước từ khóa ngắn.
+ * - Tiền tố '=' (vd '=mưa', '=chó') nghĩa là CHỈ khớp khi gõ đúng dấu, để gõ không dấu
+ *   ('mua', 'cho') không bị hiểu nhầm.
  */
 const COUPLE_TOPICS: TopicRule[] = [
     // ───────── NHÓM CƯỜI (3 mức: hihi < haha < vãi) ─────────
@@ -365,6 +367,231 @@ const COUPLE_TOPICS: TopicRule[] = [
         ],
         fallbackIds: [],
     },
+
+    // ───────── VIỆC ĐANG LÀM TRONG NGÀY (gợi ý đúng thứ đang làm, không chỉ cảm xúc) ─────────
+    {
+        topic: 'study',
+        headline: 'Chủ đề: Cày bài, cố lên! 📚',
+        queries: ['studying hard cute cat', 'homework struggling meme', 'student studying focus typing'],
+        triggers: [
+            'học bài', 'học', 'đi học', 'học thi', 'ôn bài', 'ôn thi', 'làm bài', 'làm bài tập', 'bài tập',
+            'bài kiểm tra', 'kiểm tra', 'đi thi', 'sắp thi', 'thi cuối kỳ', 'thi giữa kỳ', 'đồ án', 'luận văn',
+            'thuyết trình', 'nộp bài', 'nộp đồ án', 'giờ học', 'tan học', 'lớp học', 'đi lớp', 'cô giáo',
+            'thầy giáo',
+        ],
+        fallbackIds: [],
+    },
+    {
+        topic: 'game',
+        headline: 'Chủ đề: Cày game 🎮',
+        queries: ['gaming excited controller', 'playing video games meme', 'gamer rage funny'],
+        triggers: [
+            'chơi game', 'game', 'cày game', 'lên game', 'vào game', 'đánh game', 'liên quân', 'liên minh',
+            'lmht', 'pubg', 'free fire', 'valorant', 'genshin', 'roblox', 'minecraft', 'tft', 'leo rank',
+            'đánh rank', 'rank', 'tổ đội',
+        ],
+        fallbackIds: [],
+    },
+    {
+        topic: 'gym',
+        headline: 'Chủ đề: Tập thể dục 💪',
+        queries: ['workout gym cute', 'flexing muscles funny', 'exercise tired cat'],
+        triggers: [
+            'tập gym', 'gym', 'đi gym', 'tập thể dục', 'chạy bộ', 'đi bộ', 'yoga', 'tập luyện', 'đá bóng',
+            'đá banh', 'đi bơi', 'cầu lông', 'pickleball', 'tập tạ',
+        ],
+        fallbackIds: [],
+    },
+    {
+        topic: 'shower',
+        headline: 'Chủ đề: Đi tắm 🛁',
+        queries: ['taking a shower funny', 'bath time cute cat', 'shower singing meme'],
+        triggers: ['đi tắm', 'đang tắm', 'tắm rửa', 'gội đầu', 'tắm xong', '=tắm'],
+        fallbackIds: [],
+    },
+    {
+        topic: 'cook',
+        headline: 'Chủ đề: Vào bếp 🍳',
+        queries: ['cooking in kitchen cute', 'chef cooking funny cat', 'cooking disaster meme'],
+        triggers: [
+            'nấu ăn', 'nấu cơm', 'vào bếp', 'làm bánh', 'nướng bánh', 'nấu mì', 'nấu bữa', '=nấu', 'nấu nướng',
+            'rửa chén', 'rửa bát',
+        ],
+        fallbackIds: [],
+    },
+    {
+        topic: 'rain',
+        headline: 'Thời tiết: Trời mưa ☔',
+        queries: ['rainy day cute cat', 'raining cozy sad', 'umbrella rain cute'],
+        triggers: [
+            '=mưa', 'trời mưa', 'mưa rồi', 'mưa to', 'mưa quá', 'đang mưa', 'dầm mưa', 'đội mưa', 'mưa lớn',
+            'mưa gió', '=bão', '=ướt',
+        ],
+        fallbackIds: [],
+    },
+    {
+        topic: 'hot',
+        headline: 'Thời tiết: Nóng chảy mỡ 🥵',
+        queries: ['so hot melting summer', 'heat wave sweating cat', 'too hot fan meme'],
+        triggers: [
+            'nóng quá', 'nắng nóng', 'nóng chảy mỡ', 'nóng muốn xỉu', 'nắng quá', 'oi bức', 'nóng nực', '=nóng',
+            'nóng ghê', 'nóng dữ', 'trời nóng',
+        ],
+        fallbackIds: [],
+    },
+    {
+        topic: 'cold',
+        headline: 'Thời tiết: Lạnh run cầm cập 🥶',
+        queries: ['freezing cold shivering cat', 'cold winter blanket cute', 'so cold shivering meme'],
+        triggers: [
+            'lạnh quá', 'lạnh run', 'trời lạnh', 'rét run', 'lạnh cóng', 'lạnh ghê', '=lạnh', '=rét', 'lạnh dữ',
+            'gió mùa',
+        ],
+        fallbackIds: [],
+    },
+    {
+        topic: 'birthday',
+        headline: 'Chủ đề: Sinh nhật 🎂',
+        queries: ['happy birthday cute', 'birthday party celebrate cat', 'happy birthday bubu dudu'],
+        triggers: [
+            'sinh nhật', '=sn', 'happy birthday', 'hpbd', 'chúc mừng sinh nhật', 'tiệc sinh nhật', 'bánh kem',
+            'thổi nến', 'tuổi mới',
+        ],
+        fallbackIds: [],
+    },
+    {
+        topic: 'gift',
+        headline: 'Chủ đề: Quà tặng 🎁',
+        queries: ['surprise gift cute', 'giving gift present happy', 'gift box surprise cat'],
+        triggers: ['=quà', 'tặng quà', 'quà tặng', 'món quà', 'bó hoa', 'tặng hoa', 'surprise', 'mua quà', 'quà gì', 'hộp quà'],
+        fallbackIds: [],
+    },
+    {
+        topic: 'shopping',
+        headline: 'Chủ đề: Chốt đơn thôi 🛍️',
+        queries: ['shopping spree happy', 'shopping bags excited cat', 'take my money meme'],
+        triggers: [
+            'mua sắm', 'đi shopping', 'shopping', 'chốt đơn', 'săn sale', 'sale', 'order', 'mua đồ', 'mua giày',
+            'mua áo', 'giỏ hàng', 'freeship', 'lên đơn', 'thanh toán', 'shopee', 'tiktok shop', 'đi mua', 'mua gì',
+            'muốn mua',
+        ],
+        fallbackIds: [],
+    },
+    {
+        topic: 'movie',
+        headline: 'Chủ đề: Cày phim 🍿',
+        queries: ['watching movie popcorn cat', 'movie night cozy couple', 'binge watching netflix meme'],
+        triggers: [
+            'netflix', 'phim', 'cày phim', 'xem netflix', 'phim hay', 'rạp phim', 'đi rạp', 'coi phim', 'phim ma',
+            'phim hàn',
+        ],
+        fallbackIds: [],
+    },
+    {
+        topic: 'music',
+        headline: 'Chủ đề: Nghe nhạc 🎧',
+        queries: ['listening to music headphones cat', 'dancing to music cute', 'singing karaoke funny'],
+        triggers: [
+            'nghe nhạc', '=nhạc', 'bài hát', '=hát', 'karaoke', 'đi karaoke', 'tai nghe', 'playlist', 'spotify',
+            '=nhảy', 'nhạc buồn', 'nhạc chill', 'hát hò',
+        ],
+        fallbackIds: [],
+    },
+    {
+        topic: 'traffic',
+        headline: 'Chủ đề: Kẹt xe muốn khóc 🛵',
+        queries: ['traffic jam stuck car funny', 'stuck in traffic meme', 'driving angry cat'],
+        triggers: [
+            'kẹt xe', 'tắc đường', 'tắc xe', 'ùn tắc', 'lái xe', 'chạy xe', 'xe hư', 'hết xăng', 'thủng lốp',
+            'đi xe', 'tắc nghẽn', '=kẹt', 'xe buýt', 'đi xe buýt', 'trễ xe',
+        ],
+        fallbackIds: [],
+    },
+    {
+        topic: 'late',
+        headline: 'Báo động: Trễ rồi, chạy! ⏰',
+        queries: ['running late hurry panic', 'late for work running meme', 'oh no late panic cat'],
+        triggers: [
+            '=trễ', 'trễ rồi', '=muộn rồi', 'muộn giờ', 'trễ giờ', 'trễ học', 'trễ làm', 'đi trễ', 'dậy trễ',
+            'ngủ quên', 'lỡ giờ', '=muộn',
+        ],
+        fallbackIds: [],
+    },
+    {
+        topic: 'pets',
+        headline: 'Chủ đề: Boss mèo, bé cún 🐾',
+        queries: ['cute cat playing', 'cute dog happy', 'funny pets cuteness'],
+        triggers: [
+            'mèo', 'con mèo', 'boss', 'cún', '=chó', 'con chó', 'cún con', 'mèo con', 'thú cưng', 'pet', 'chó con',
+            'hamster',
+        ],
+        fallbackIds: [],
+    },
+    {
+        topic: 'sick',
+        headline: 'Tâm trạng: Ốm yếu, cần được chăm 🤒',
+        queries: ['sick feeling unwell cute cat', 'get well soon cute', 'sick in bed blanket cat'],
+        triggers: [
+            'bị ốm', 'bị bệnh', 'đau đầu', 'đau bụng', 'bị sốt', '=sốt', 'cảm cúm', 'cảm rồi', 'bị cảm', 'sổ mũi',
+            'nhức đầu', 'đau họng', 'bị ho', 'ho quá', 'mệt rã rời', 'không khỏe', 'không khoẻ', 'mới ốm',
+            'đi khám', 'đi bác sĩ', 'uống thuốc', 'chóng mặt', 'buồn nôn',
+        ],
+        fallbackIds: [],
+    },
+    {
+        topic: 'chill',
+        headline: 'Tâm trạng: Nằm nhà chill 🛋️',
+        queries: ['chilling at home lazy cat', 'netflix and chill cozy', 'lazy day couch'],
+        triggers: [
+            'ở nhà', 'nằm nhà', 'chill', 'chill chill', 'thư giãn', 'nghỉ ngơi', 'được nghỉ', 'nghỉ lễ', 'nghỉ phép',
+            'lướt tiktok', 'lướt facebook', 'lướt điện thoại', 'lướt mạng', 'nằm dài', 'nằm lướt', '=rảnh',
+            'rảnh rỗi', 'rảnh quá', 'rảnh ghê',
+        ],
+        fallbackIds: [],
+    },
+    {
+        topic: 'money',
+        headline: 'Chủ đề: Tiền tiền tiền 💸',
+        queries: ['money rain rich happy', 'show me the money meme', 'broke no money cat'],
+        triggers: [
+            '=lương', 'có lương', 'nhận lương', '=tiền', 'hết tiền', '=nghèo', 'cháy túi', 'cháy ví', 'giàu',
+            'trúng số', 'đại gia', 'tiền lương', 'được thưởng', 'thưởng tết', 'lì xì', 'hết tiền rồi',
+        ],
+        fallbackIds: [],
+    },
+    {
+        topic: 'think',
+        headline: 'Tâm trạng: Đang suy nghĩ... 🤔',
+        queries: ['thinking hmm confused cat', 'pondering thinking meme', 'confused math calculation meme'],
+        triggers: [
+            'suy nghĩ', 'nghĩ gì', 'đang nghĩ', 'không biết', 'hong biết', 'không hiểu', 'hong hiểu', 'khó hiểu',
+            'bối rối', 'phân vân', 'lăn tăn', 'ko biết', 'k biết', 'khum biết', 'chả biết', 'chẳng biết',
+            'biết sao', 'biết làm sao', 'sao giờ', 'làm sao đây', 'tính sao', 'tính sao đây', 'khó quá', 'khó ghê',
+        ],
+        fallbackIds: [],
+    },
+    {
+        topic: 'flex',
+        headline: 'Tâm trạng: Khoe nhẹ thôi 😎',
+        queries: ['proud flex confident cool', 'smug confident cat', 'boss cool sunglasses'],
+        triggers: [
+            'khoe', 'flex', 'tự hào', 'đỉnh chưa', '=chất', 'ngầu', 'ngầu quá', 'cool', 'bảnh', 'lên level', 'pro',
+            'pro quá', 'đỉnh cao', 'vip', 'trùm', 'bá chủ',
+        ],
+        fallbackIds: [],
+    },
+    {
+        topic: 'ask',
+        headline: 'Hỏi thăm: Đang làm gì đó? 👀',
+        queries: ['whats up curious cat', 'peeking curious cute', 'hello checking in cute'],
+        triggers: [
+            'đang làm gì', 'làm gì đó', 'làm gì vậy', 'làm gì dợ', 'làm gì đấy', 'đang đâu', 'ở đâu', 'đi đâu',
+            'đang ở đâu', 'sao rồi', 'khỏe không', 'khoẻ không', 'thế nào rồi', 'dạo này sao', 'dạo này thế nào',
+            'có nhớ không', 'có rảnh không', 'rảnh không', 'online chưa', 'sao vậy', 'sao dạ', 'sao thế',
+            'có chuyện gì', 'chuyện gì', 'kể nghe', 'kể đi', 'kể em nghe', 'kể anh nghe',
+        ],
+        fallbackIds: [],
+    },
 ];
 
 const stripMarks = (text: string): string =>
@@ -482,14 +709,71 @@ const EMOTICONS: [RegExp, string, number][] = [
 ];
 
 // Mỗi từ khóa được tách sẵn một lần; từ khóa dài xét trước ("buồn ngủ" thắng "buồn")
+const compilePhrase = (raw: string) => {
+    const strict = raw.startsWith('=');
+    return { strict, words: splitWords(strict ? raw.slice(1) : raw).map(squash) };
+};
+
 const TRIGGERS = COUPLE_TOPICS.flatMap((rule) =>
-    rule.triggers.map((trigger) => ({ rule, words: splitWords(trigger).map(squash) })),
+    rule.triggers.map((trigger) => ({ rule, ...compilePhrase(trigger) })),
 ).sort((a, b) => b.words.length - a.words.length);
 
-// Gõ có dấu thì phải đúng dấu ("đói" khác "dỗi"); gõ không dấu thì so bản không dấu
-const sameWord = (typed: string, trigger: string): boolean =>
+// Gõ có dấu thì phải đúng dấu ("đói" khác "dỗi"); gõ không dấu thì so bản không dấu.
+// strict: từ dễ nhầm khi bỏ dấu ("mưa"/"mua", "chó"/"cho") chỉ khớp khi gõ đúng dấu.
+const sameWord = (typed: string, trigger: string, strict = false): boolean =>
     typed === trigger ||
-    (typed === stripMarks(typed) && squash(typed) === squash(stripMarks(trigger)));
+    (!strict && typed === stripMarks(typed) && squash(typed) === squash(stripMarks(trigger)));
+
+// --- TỪ ĐIỂN VIỆT -> ANH cho câu lạ (GIPHY hiểu tiếng Anh tốt hơn nhiều) ---
+const VI_EN: [string, string][] = [
+    ['đi làm', 'going to work'], ['tan làm', 'finally off work'], ['về nhà', 'going home'],
+    ['về tới nhà', 'home sweet home'], ['tới nhà', 'arrived home'], ['đi chợ', 'grocery shopping'],
+    ['dọn nhà', 'cleaning house'], ['dọn dẹp', 'cleaning'], ['giặt đồ', 'doing laundry'],
+    ['ngủ nướng', 'sleeping in'], ['thức khuya', 'staying up late'], ['dậy sớm', 'waking up early'],
+    ['hôm nay', 'today'], ['ngày mai', 'tomorrow'], ['tối nay', 'tonight'], ['căng thẳng', 'stressed'],
+    ['lo lắng', 'worried anxious'], ['=sợ', 'scared'], ['hồi hộp', 'nervous excited'], ['tự tin', 'confident'],
+    ['sếp', 'boss'], ['đồng nghiệp', 'coworker'], ['bạn thân', 'best friends'], ['gia đình', 'family'],
+    ['=mẹ', 'mom'], ['=bố', 'dad'], ['=ba', 'dad'], ['chúc may mắn', 'good luck'], ['may mắn', 'good luck'],
+    ['hy vọng', 'hope'], ['mong là', 'hope'], ['hứa', 'promise'], ['đồng ý', 'agree yes'],
+    ['từ chối', 'no way'], ['tất nhiên', 'of course'], ['chắc chắn', 'for sure'], ['đang chờ', 'waiting'],
+    ['đang đợi', 'waiting'], ['lâu quá', 'so long waiting'], ['nhanh lên', 'hurry up'], ['từ từ', 'slow down chill'],
+    ['cẩn thận', 'be careful'], ['bình tĩnh', 'calm down'], ['im lặng', 'quiet silence'], ['im đi', 'shush quiet'],
+    ['thôi nào', 'come on'], ['gì cơ', 'what'], ['sao cơ', 'what'], ['thật sao', 'really'],
+    ['tuyệt vời', 'awesome'], ['hoàn hảo', 'perfect'], ['tệ quá', 'terrible'], ['kinh khủng', 'terrible'],
+    ['kinh dị', 'scary'], ['sợ ma', 'scared ghost'], ['xong rồi', 'done finished'], ['làm xong', 'done finished'],
+    ['=xong', 'done finished'], ['hoàn thành', 'completed'], ['thành công', 'success'], ['thất bại', 'fail'],
+    ['=trượt', 'fail'], ['qua môn', 'passed exam'], ['rớt môn', 'failed exam'], ['bắt đầu', 'lets start'],
+    ['chuẩn bị', 'getting ready'], ['trang điểm', 'makeup'], ['thay đồ', 'changing clothes'],
+    ['uống nước', 'drinking water'], ['uống thuốc', 'taking medicine'], ['đi công viên', 'park walk'],
+];
+
+const EN_TERMS = VI_EN.map(([vi, en]) => ({ ...compilePhrase(vi), en })).sort(
+    (a, b) => b.words.length - a.words.length,
+);
+
+const translateToEnglish = (words: string[]): string[] => {
+    const out: string[] = [];
+    for (let i = 0; i < words.length; ) {
+        const hit = EN_TERMS.find((t) =>
+            t.words.every((w, k) => i + k < words.length && sameWord(squash(words[i + k]), w, t.strict)),
+        );
+        if (hit) {
+            if (!out.includes(hit.en)) out.push(hit.en);
+            i += hit.words.length;
+        } else {
+            i += 1;
+        }
+    }
+    return out;
+};
+
+// Từ đệm: câu chỉ gồm toàn từ đệm mới được "đáp lại" theo tin nhắn của người kia
+const FILLER = new Set(
+    ['ừ', 'ờ', 'ừm', 'ờm', 'ừa', 'uh', 'um', 'vâng', 'dạ', 'nha', 'nhé', 'nhỉ', 'nè', 'nhen', 'đó', 'đấy',
+        'vậy', 'thế', 'ơi', 'à', 'á', 'ạ', 'rồi', 'luôn', 'thôi', 'mà', 'thì', 'ha', 'hen', 'hén', 'thiệt',
+        'em', 'anh', 'bé', 'cưng', 'nó', 'cũng'].map((w) => squash(stripMarks(w))),
+);
+const isFiller = (word: string): boolean => FILLER.has(squash(stripMarks(word)));
 
 const findRule = (topic: string) => COUPLE_TOPICS.find((r) => r.topic === topic) || null;
 
@@ -525,9 +809,16 @@ const matchRuleForText = (rawText: string): TopicRule | null => {
             continue;
         }
 
-        const hit = TRIGGERS.find((t) =>
-            t.words.every((w, k) => i + k < words.length && sameWord(squash(words[i + k]), w)),
-        );
+        // Khớp đúng từng chữ được ưu tiên trước; sau đó mới cho phép khớp kiểu bỏ dấu
+        const hit =
+            TRIGGERS.find((t) =>
+                t.words.every((w, k) => i + k < words.length && squash(words[i + k]) === w),
+            ) ||
+            TRIGGERS.find((t) =>
+                t.words.every(
+                    (w, k) => i + k < words.length && sameWord(squash(words[i + k]), w, t.strict),
+                ),
+            );
         if (hit) {
             // 'vãi / vcl' là mức cười cao nhất nên được cộng thêm để thắng 'haha' đứng cạnh
             add(hit.rule, hit.words.join(' ').length + recent + (hit.rule.topic === 'dead' ? 4 : 0));
@@ -570,9 +861,10 @@ export const analyzeLoveGifIntent = (
 
     const words = splitWords(clean);
 
-    // Câu trả lời ngắn chưa rõ từ khóa: tham khảo câu người thương vừa nhắn
+    // Chỉ khi mình trả lời cộc lốc kiểu "ừ nha", "dạ", "rồi nè" mới bám theo câu người thương vừa nhắn.
+    // (Câu có nội dung riêng như "học bài" thì KHÔNG bị kéo theo chủ đề cũ.)
     const contextList = opts?.context || [];
-    if (words.length <= 3) {
+    if (words.length <= 3 && words.every(isFiller)) {
         for (let i = contextList.length - 1; i >= 0; i -= 1) {
             const ctxRule = matchRuleForText(contextList[i]);
             if (ctxRule) {
@@ -583,6 +875,16 @@ export const analyzeLoveGifIntent = (
                 };
             }
         }
+    }
+
+    // Câu lạ: dịch các cụm hiểu được sang tiếng Anh rồi mới tìm (GIPHY chủ yếu lập chỉ mục tiếng Anh)
+    const en = translateToEnglish(words);
+    if (en.length > 0 && words.length <= 10) {
+        return {
+            topic: 'free',
+            query: `${en.slice(0, 3).join(' ')} cute`,
+            headline: `GIF cho "${clean.length > 24 ? `${clean.slice(0, 24)}…` : clean}"`,
+        };
     }
 
     // Câu ngắn lạ (từ lóng mới...): tìm thẳng bằng chính câu đó trên GIPHY
