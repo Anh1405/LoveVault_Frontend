@@ -40,9 +40,10 @@ interface LocketCommentSheetProps {
     snap: LocketSnapView | null;
     colors: ThemeColors;
     onClose: () => void;
-    /** Truyền trực tiếp instance socket `/qa` đang có ở màn hình cha */
     qaSocket?: Socket | null;
     onCommentAdded?: (mediaId: string, comment: LocketCommentItem) => void;
+    unreadCommentIds?: string[];
+    onMarkSnapCommentsRead?: (snapId: string, commentIds: string[]) => void;
 }
 
 export const LocketCommentSheet: React.FC<LocketCommentSheetProps> = ({
@@ -52,6 +53,8 @@ export const LocketCommentSheet: React.FC<LocketCommentSheetProps> = ({
                                                                           onClose,
                                                                           qaSocket,
                                                                           onCommentAdded,
+                                                                          unreadCommentIds,
+                                                                          onMarkSnapCommentsRead,
                                                                       }) => {
     const insets = useSafeAreaInsets();
     const { width: screenWidth, height: screenHeight } = useWindowDimensions();
@@ -67,14 +70,16 @@ export const LocketCommentSheet: React.FC<LocketCommentSheetProps> = ({
     const [partnerTyping, setPartnerTyping] = useState(false);
     const [keyboardHeight, setKeyboardHeight] = useState(0);
     const [webViewport, setWebViewport] = useState<{ height: number; top: number } | null>(null);
+    const [sessionUnreadIds, setSessionUnreadIds] = useState<string[]>([]);
+    const sessionUnreadIdsRef = useRef<string[]>([]);
+    const capturedInitialUnreadSnapRef = useRef<string | null>(null);
+    const hasInitialScrolledRef = useRef<string | null>(null);
 
-    // State bảng tìm GIF (mở bằng nút GIF)
     const [gifOpen, setGifOpen] = useState(false);
     const [gifQuery, setGifQuery] = useState('');
     const [gifResults, setGifResults] = useState<LoveGifThumb[]>([]);
     const [gifStatus, setGifStatus] = useState<'loading' | 'done' | 'error'>('loading');
 
-    // State gợi ý GIF tự động kiểu TikTok (dùng GIPHY API + học thói quen)
     const [suggestState, setSuggestState] = useState<{
         intent: LoveGifIntent | null;
         items: LoveGifThumb[];
@@ -88,21 +93,62 @@ export const LocketCommentSheet: React.FC<LocketCommentSheetProps> = ({
     const activeSocketRef = useRef<Socket | null>(null);
     const typingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const onCommentAddedRef = useRef(onCommentAdded);
+    const onMarkSnapCommentsReadRef = useRef(onMarkSnapCommentsRead);
     const baseHeightRef = useRef(screenHeight);
     const webBaseHeightRef = useRef(0);
 
     onCommentAddedRef.current = onCommentAdded;
-
-    // TẠM THỜI để tìm lỗi bàn phím: xóa sau khi kiểm tra xong
-    useEffect(() => {
-        console.log('[CommentSheet] mount');
-        return () => console.log('[CommentSheet] unmount');
-    }, []);
+    onMarkSnapCommentsReadRef.current = onMarkSnapCommentsRead;
 
     const mediaId = snap?.id ?? null;
     const myId = user?.id ? String(user.id).trim() : '';
 
-    // 3 bình luận chữ gần nhất của người thương (làm ngữ cảnh gợi ý GIF)
+    useEffect(() => {
+        if (!visible) {
+            setComments([]);
+            setSessionUnreadIds([]);
+            sessionUnreadIdsRef.current = [];
+            capturedInitialUnreadSnapRef.current = null;
+            hasInitialScrolledRef.current = null;
+        }
+    }, [visible]);
+
+    useEffect(() => {
+        if (!visible || !mediaId) return;
+
+        if (
+            capturedInitialUnreadSnapRef.current !== mediaId &&
+            Array.isArray(unreadCommentIds) &&
+            unreadCommentIds.length > 0
+        ) {
+            capturedInitialUnreadSnapRef.current = mediaId;
+            sessionUnreadIdsRef.current = unreadCommentIds;
+            setSessionUnreadIds(unreadCommentIds);
+        }
+
+        if (Array.isArray(unreadCommentIds) && unreadCommentIds.length > 0) {
+            onMarkSnapCommentsReadRef.current?.(mediaId, unreadCommentIds);
+        }
+    }, [visible, mediaId, unreadCommentIds]);
+
+    useEffect(() => {
+        if (!visible || !mediaId) return;
+        const idsToMark = new Set<string>(unreadCommentIds || []);
+        for (const c of comments) {
+            if (c?.id) idsToMark.add(c.id);
+        }
+        if (idsToMark.size > 0) {
+            onMarkSnapCommentsReadRef.current?.(mediaId, Array.from(idsToMark));
+        }
+    }, [visible, mediaId, comments, unreadCommentIds]);
+
+    const sessionUnreadSet = useMemo(() => new Set(sessionUnreadIds), [sessionUnreadIds]);
+
+    const firstUnreadIndex = useMemo(
+        () => comments.findIndex((c) => sessionUnreadSet.has(c.id)),
+        [comments, sessionUnreadSet],
+    );
+
     const partnerContextTexts = useMemo(() => {
         const out: string[] = [];
         for (let i = comments.length - 1; i >= 0 && out.length < 3; i -= 1) {
@@ -119,14 +165,12 @@ export const LocketCommentSheet: React.FC<LocketCommentSheetProps> = ({
     const partnerContextRef = useRef<string[]>([]);
     partnerContextRef.current = partnerContextTexts;
 
-    // Lưu chiều cao gốc lúc chưa mở bàn phím để phát hiện Android đã tự resize hay chưa
     useEffect(() => {
         if (keyboardHeight === 0 && screenHeight > 0) {
             baseHeightRef.current = screenHeight;
         }
     }, [keyboardHeight, screenHeight]);
 
-    // Theo dõi chiều cao bàn phím trên iOS / Android
     useEffect(() => {
         if (!visible || Platform.OS === 'web') {
             setKeyboardHeight(0);
@@ -152,7 +196,6 @@ export const LocketCommentSheet: React.FC<LocketCommentSheetProps> = ({
         };
     }, [visible]);
 
-    // Theo dõi visualViewport trên trình duyệt điện thoại (Safari iOS / Chrome Android PWA)
     useEffect(() => {
         if (!visible || Platform.OS !== 'web' || typeof window === 'undefined') {
             setWebViewport(null);
@@ -166,7 +209,6 @@ export const LocketCommentSheet: React.FC<LocketCommentSheetProps> = ({
             const height = Math.round(vv.height);
             const top = Math.round(vv.offsetTop);
             webBaseHeightRef.current = Math.max(webBaseHeightRef.current, height);
-            // Chỉ render lại khi kích thước thật sự đổi
             setWebViewport((prev) =>
                 prev && prev.height === height && prev.top === top ? prev : { height, top },
             );
@@ -181,7 +223,6 @@ export const LocketCommentSheet: React.FC<LocketCommentSheetProps> = ({
         };
     }, [visible]);
 
-    // Tự nhận diện văn bản đang gõ -> gọi GIPHY API gợi ý GIF (không cần icon)
     useEffect(() => {
         if (!visible) {
             setSuggestState({ intent: null, items: [], loading: false });
@@ -239,7 +280,6 @@ export const LocketCommentSheet: React.FC<LocketCommentSheetProps> = ({
         };
     }, [visible, draft, dismissedDraft]);
 
-    // Đóng sheet thì đóng luôn bảng GIF
     useEffect(() => {
         if (visible) return;
         setGifOpen(false);
@@ -247,7 +287,6 @@ export const LocketCommentSheet: React.FC<LocketCommentSheetProps> = ({
         setGifResults([]);
     }, [visible]);
 
-    // Tìm GIF theo từ khóa (để trống = GIF thịnh hành), chờ ngừng gõ rồi mới gọi API
     useEffect(() => {
         if (!visible || !gifOpen) return;
         let cancelled = false;
@@ -276,7 +315,6 @@ export const LocketCommentSheet: React.FC<LocketCommentSheetProps> = ({
         };
     }, [visible, gifOpen, gifQuery]);
 
-    // Dọn timer gõ chữ khi đóng modal
     useEffect(() => {
         if (!visible && typingTimerRef.current) {
             clearTimeout(typingTimerRef.current);
@@ -290,7 +328,6 @@ export const LocketCommentSheet: React.FC<LocketCommentSheetProps> = ({
         };
     }, [visible]);
 
-    // Tải lịch sử bình luận của đúng bức ảnh này
     useEffect(() => {
         if (!visible || !mediaId) return;
         let alive = true;
@@ -301,9 +338,34 @@ export const LocketCommentSheet: React.FC<LocketCommentSheetProps> = ({
             .get(`/api/v1/media/${mediaId}/comments`)
             .then((res) => {
                 if (!alive) return;
-                const rows = Array.isArray(res.data?.comments) ? res.data.comments : [];
+                const rows: LocketCommentItem[] = Array.isArray(res.data?.comments)
+                    ? res.data.comments
+                    : [];
                 setComments(rows);
-                setTimeout(() => listRef.current?.scrollToEnd({ animated: false }), 80);
+
+                if (rows.length > 0) {
+                    onMarkSnapCommentsReadRef.current?.(
+                        mediaId,
+                        rows.map((r) => r.id),
+                    );
+                }
+
+                if (hasInitialScrolledRef.current !== mediaId) {
+                    hasInitialScrolledRef.current = mediaId;
+                    const unreadSet = new Set(sessionUnreadIdsRef.current);
+                    const targetIdx = rows.findIndex((r) => unreadSet.has(r.id));
+                    setTimeout(() => {
+                        if (targetIdx >= 0) {
+                            listRef.current?.scrollToIndex({
+                                index: targetIdx,
+                                animated: false,
+                                viewPosition: 0.25,
+                            });
+                        } else {
+                            listRef.current?.scrollToEnd({ animated: false });
+                        }
+                    }, 90);
+                }
             })
             .catch(() => null)
             .finally(() => {
@@ -315,7 +377,6 @@ export const LocketCommentSheet: React.FC<LocketCommentSheetProps> = ({
         };
     }, [visible, mediaId]);
 
-    // Nối thẳng vào socket `/qa` có sẵn (hoặc fallback về `/qa` nếu chưa truyền prop)
     useEffect(() => {
         if (!visible || !mediaId) return;
 
@@ -344,11 +405,21 @@ export const LocketCommentSheet: React.FC<LocketCommentSheetProps> = ({
         }) => {
             if (payload?.snapId !== mediaId || !payload?.comment) return;
             const incoming = payload.comment;
+            const isFromPartner = myId ? String(incoming.senderId).trim() !== myId : true;
+
             setComments((prev) =>
                 prev.some((c) => c.id === incoming.id) ? prev : [...prev, incoming],
             );
+
+            if (isFromPartner) {
+                setSessionUnreadIds((prev) =>
+                    prev.includes(incoming.id) ? prev : [...prev, incoming.id],
+                );
+            }
+
             setPartnerTyping(false);
             onCommentAddedRef.current?.(mediaId, incoming);
+            onMarkSnapCommentsReadRef.current?.(mediaId, [incoming.id]);
             setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 60);
         };
 
@@ -418,6 +489,7 @@ export const LocketCommentSheet: React.FC<LocketCommentSheetProps> = ({
                     prev.some((c) => c.id === created.id) ? prev : [...prev, created],
                 );
                 onCommentAddedRef.current?.(mediaId, created);
+                onMarkSnapCommentsReadRef.current?.(mediaId, [created.id]);
 
                 activeSocketRef.current?.emit('locket:comment_snap', {
                     snapId: mediaId,
@@ -463,7 +535,6 @@ export const LocketCommentSheet: React.FC<LocketCommentSheetProps> = ({
 
     const handleSelectSearchedGif = useCallback(
         async (gif: LoveGifThumb) => {
-            // false: giữ nguyên chữ đang gõ dở trong ô bình luận
             const ok = await sendCommentPayload(encodeGifComment(gif.url), false);
             if (ok) setGifOpen(false);
         },
@@ -475,7 +546,6 @@ export const LocketCommentSheet: React.FC<LocketCommentSheetProps> = ({
         keyboardHeight > 0 &&
         baseHeightRef.current - screenHeight > 80;
 
-    // Chỉ MỘT cơ chế đẩy sheet lên trên bàn phím (web đã tính bằng visualViewport)
     const keyboardInset = androidAutoResized ? 0 : keyboardHeight;
 
     const availableHeight = Math.max(
@@ -558,7 +628,7 @@ export const LocketCommentSheet: React.FC<LocketCommentSheetProps> = ({
                                 style={{ fontSize: 12, color: colors.textSecondary, marginTop: 2 }}
                                 numberOfLines={1}
                             >
-                                {snap?.caption || snap?.stampBadge || `${comments.length} bình luận`}
+                                {snap?.caption || `${comments.length} bình luận`}
                             </Text>
                         </View>
                         <Pressable
@@ -589,6 +659,9 @@ export const LocketCommentSheet: React.FC<LocketCommentSheetProps> = ({
                             contentContainerStyle={styles.listContent}
                             keyboardShouldPersistTaps="handled"
                             keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'none'}
+                            onScrollToIndexFailed={() => {
+                                setTimeout(() => listRef.current?.scrollToEnd({ animated: false }), 60);
+                            }}
                             ListEmptyComponent={
                                 <View style={styles.center}>
                                     <Text
@@ -598,102 +671,192 @@ export const LocketCommentSheet: React.FC<LocketCommentSheetProps> = ({
                                             textAlign: 'center',
                                         }}
                                     >
-                                        Chưa có bình luận nào trên ảnh này. Hãy trả lời khoảnh khắc này nhé 💬
+                                        Chưa có bình luận nào
                                     </Text>
                                 </View>
                             }
-                            renderItem={({ item }) => {
+                            renderItem={({ item, index }) => {
                                 const isMe = myId && String(item.senderId).trim() === myId;
                                 const name = isMe ? myProfile.nickname : partnerProfile.nickname;
                                 const avatarUri = isMe ? myProfile.avatarUri : partnerProfile.avatarUri;
-                                const fallbackEmoji = isMe
-                                    ? myProfile.moodEmoji || '😊'
-                                    : partnerProfile.moodEmoji || '💕';
+                                const initialLetter = (name || '?').slice(0, 1).toUpperCase();
                                 const parsedContent = parseGifComment(item.content);
+                                const isNewComment = !isMe && sessionUnreadSet.has(item.id);
+                                const isFirstNewComment = index === firstUnreadIndex;
 
                                 return (
-                                    <View style={styles.commentRow}>
-                                        <View
-                                            style={[
-                                                styles.avatar,
-                                                {
-                                                    backgroundColor: isMe
-                                                        ? colors.primaryContainer
-                                                        : colors.surfaceVariant,
-                                                },
-                                            ]}
-                                        >
-                                            {avatarUri ? (
-                                                <Image source={{ uri: avatarUri }} style={styles.avatarImg} />
-                                            ) : (
-                                                <Text style={{ fontSize: 13 }}>{fallbackEmoji}</Text>
-                                            )}
-                                        </View>
-                                        <View style={{ flex: 1 }}>
-                                            {parsedContent.isGif && parsedContent.gifUrl ? (
-                                                <View style={styles.gifCommentWrap}>
-                                                    <Text
-                                                        style={{
-                                                            fontSize: 11,
-                                                            fontWeight: '700',
-                                                            color: colors.textSecondary,
-                                                            marginBottom: 4,
-                                                            marginLeft: 2,
-                                                        }}
-                                                    >
-                                                        {name}
-                                                    </Text>
-                                                    <Image
-                                                        source={{ uri: parsedContent.gifUrl }}
-                                                        style={[
-                                                            styles.gifMessageImg,
-                                                            { backgroundColor: colors.surfaceVariant },
-                                                        ]}
-                                                        resizeMode="cover"
-                                                    />
-                                                </View>
-                                            ) : (
+                                    <View>
+                                        {isFirstNewComment ? (
+                                            <View style={styles.unreadDividerRow}>
                                                 <View
                                                     style={[
-                                                        styles.commentBubble,
-                                                        {
-                                                            backgroundColor: isMe
-                                                                ? colors.primaryContainer
-                                                                : colors.surfaceVariant,
-                                                        },
+                                                        styles.unreadDividerLine,
+                                                        { backgroundColor: colors.borderSubtle },
                                                     ]}
+                                                />
+                                                <Text
+                                                    style={{
+                                                        fontSize: 11,
+                                                        fontWeight: '600',
+                                                        color: colors.primary,
+                                                        letterSpacing: 0.2,
+                                                    }}
                                                 >
+                                                    Chưa đọc
+                                                </Text>
+                                                <View
+                                                    style={[
+                                                        styles.unreadDividerLine,
+                                                        { backgroundColor: colors.borderSubtle },
+                                                    ]}
+                                                />
+                                            </View>
+                                        ) : null}
+
+                                        <View style={styles.commentRow}>
+                                            <View
+                                                style={[
+                                                    styles.avatar,
+                                                    {
+                                                        backgroundColor: isMe
+                                                            ? colors.primaryContainer
+                                                            : colors.surfaceVariant,
+                                                    },
+                                                ]}
+                                            >
+                                                {avatarUri ? (
+                                                    <Image source={{ uri: avatarUri }} style={styles.avatarImg} />
+                                                ) : (
                                                     <Text
                                                         style={{
                                                             fontSize: 12,
                                                             fontWeight: '700',
-                                                            color: isMe ? colors.onPrimaryContainer : colors.textPrimary,
-                                                            marginBottom: 2,
+                                                            color: isMe
+                                                                ? colors.onPrimaryContainer
+                                                                : colors.textPrimary,
                                                         }}
                                                     >
-                                                        {name}
+                                                        {initialLetter}
                                                     </Text>
-                                                    <Text
-                                                        style={{
-                                                            fontSize: 13,
-                                                            lineHeight: 19,
-                                                            color: isMe ? colors.onPrimaryContainer : colors.textPrimary,
-                                                        }}
+                                                )}
+                                            </View>
+                                            <View style={{ flex: 1 }}>
+                                                {parsedContent.isGif && parsedContent.gifUrl ? (
+                                                    <View style={styles.gifCommentWrap}>
+                                                        <View style={styles.commentAuthorRow}>
+                                                            <Text
+                                                                style={{
+                                                                    fontSize: 11,
+                                                                    fontWeight: '700',
+                                                                    color: colors.textSecondary,
+                                                                    marginLeft: 2,
+                                                                }}
+                                                            >
+                                                                {name}
+                                                            </Text>
+                                                            {isNewComment ? (
+                                                                <View style={styles.newTagWrap}>
+                                                                    <View
+                                                                        style={[
+                                                                            styles.newDot,
+                                                                            { backgroundColor: colors.primary },
+                                                                        ]}
+                                                                    />
+                                                                    <Text
+                                                                        style={{
+                                                                            fontSize: 10,
+                                                                            fontWeight: '700',
+                                                                            color: colors.primary,
+                                                                        }}
+                                                                    >
+                                                                        Mới
+                                                                    </Text>
+                                                                </View>
+                                                            ) : null}
+                                                        </View>
+                                                        <Image
+                                                            source={{ uri: parsedContent.gifUrl }}
+                                                            style={[
+                                                                styles.gifMessageImg,
+                                                                { backgroundColor: colors.surfaceVariant },
+                                                            ]}
+                                                            resizeMode="cover"
+                                                        />
+                                                    </View>
+                                                ) : (
+                                                    <View
+                                                        style={[
+                                                            styles.commentBubble,
+                                                            {
+                                                                backgroundColor: isMe
+                                                                    ? colors.primaryContainer
+                                                                    : isNewComment
+                                                                        ? colors.primaryContainer
+                                                                        : colors.surfaceVariant,
+                                                            },
+                                                        ]}
                                                     >
-                                                        {parsedContent.text}
-                                                    </Text>
-                                                </View>
-                                            )}
-                                            <Text
-                                                style={{
-                                                    fontSize: 10,
-                                                    color: colors.textSecondary,
-                                                    marginTop: 3,
-                                                    marginLeft: 8,
-                                                }}
-                                            >
-                                                {formatReactionTime(item.createdAt)}
-                                            </Text>
+                                                        <View style={styles.commentAuthorRow}>
+                                                            <Text
+                                                                style={{
+                                                                    fontSize: 12,
+                                                                    fontWeight: '700',
+                                                                    color:
+                                                                        isMe || isNewComment
+                                                                            ? colors.onPrimaryContainer
+                                                                            : colors.textPrimary,
+                                                                }}
+                                                            >
+                                                                {name}
+                                                            </Text>
+                                                            {isNewComment ? (
+                                                                <View style={styles.newTagWrap}>
+                                                                    <View
+                                                                        style={[
+                                                                            styles.newDot,
+                                                                            { backgroundColor: colors.primary },
+                                                                        ]}
+                                                                    />
+                                                                    <Text
+                                                                        style={{
+                                                                            fontSize: 10,
+                                                                            fontWeight: '700',
+                                                                            color: colors.primary,
+                                                                        }}
+                                                                    >
+                                                                        Mới
+                                                                    </Text>
+                                                                </View>
+                                                            ) : null}
+                                                        </View>
+                                                        <Text
+                                                            style={{
+                                                                fontSize: 13,
+                                                                lineHeight: 19,
+                                                                color:
+                                                                    isMe || isNewComment
+                                                                        ? colors.onPrimaryContainer
+                                                                        : colors.textPrimary,
+                                                            }}
+                                                        >
+                                                            {parsedContent.text}
+                                                        </Text>
+                                                    </View>
+                                                )}
+                                                <Text
+                                                    style={{
+                                                        fontSize: 10,
+                                                        color: isNewComment
+                                                            ? colors.primary
+                                                            : colors.textSecondary,
+                                                        fontWeight: isNewComment ? '600' : '400',
+                                                        marginTop: 3,
+                                                        marginLeft: 8,
+                                                    }}
+                                                >
+                                                    {formatReactionTime(item.createdAt)}
+                                                </Text>
+                                            </View>
                                         </View>
                                     </View>
                                 );
@@ -705,16 +868,16 @@ export const LocketCommentSheet: React.FC<LocketCommentSheetProps> = ({
                         <Text
                             style={{
                                 fontSize: 11,
-                                color: colors.primary,
+                                color: colors.textSecondary,
                                 paddingHorizontal: 16,
                                 paddingBottom: 4,
                             }}
                         >
-                            {partnerProfile.nickname} đang viết bình luận...
+                            {partnerProfile.nickname} đang nhập...
                         </Text>
                     ) : null}
 
-                    {/* DẢI GỢI Ý GIF TỰ ĐỘNG KIỂU TIKTOK (TỪ GIPHY, KHÔNG CẦN ICON) */}
+                    {/* DẢI GỢI Ý GIF */}
                     {showSuggestBar ? (
                         <View
                             style={[
@@ -727,10 +890,10 @@ export const LocketCommentSheet: React.FC<LocketCommentSheetProps> = ({
                         >
                             <View style={styles.gifSuggestHead}>
                                 <Text
-                                    style={{ fontSize: 11, fontWeight: '700', color: colors.primary }}
+                                    style={{ fontSize: 11, fontWeight: '600', color: colors.textSecondary }}
                                     numberOfLines={1}
                                 >
-                                    ✨ {suggestState.intent?.headline}
+                                    {suggestState.intent?.headline}
                                 </Text>
                                 <Pressable
                                     hitSlop={8}
@@ -739,25 +902,25 @@ export const LocketCommentSheet: React.FC<LocketCommentSheetProps> = ({
                                     <Text
                                         style={{
                                             fontSize: 12,
-                                            fontWeight: '700',
+                                            fontWeight: '600',
                                             color: colors.textSecondary,
                                             paddingHorizontal: 4,
                                         }}
                                     >
-                                        ✕
+                                        Ẩn
                                     </Text>
                                 </Pressable>
                             </View>
 
                             {!suggestState.loading && suggestState.items.length === 0 && suggestState.error ? (
                                 <Text style={{ fontSize: 12, color: colors.textSecondary, paddingVertical: 6 }}>
-                                    ⚠️ {suggestState.error}
+                                    {suggestState.error}
                                 </Text>
                             ) : suggestState.loading && suggestState.items.length === 0 ? (
                                 <View style={styles.gifLoadingRow}>
                                     <ActivityIndicator size="small" color={colors.primary} />
                                     <Text style={{ fontSize: 12, color: colors.textSecondary }}>
-                                        Đang chọn GIF hợp tâm trạng...
+                                        Đang tải GIF...
                                     </Text>
                                 </View>
                             ) : (
@@ -786,11 +949,6 @@ export const LocketCommentSheet: React.FC<LocketCommentSheetProps> = ({
                                                 style={styles.gifSuggestImg}
                                                 resizeMode="cover"
                                             />
-                                            {g.fav ? (
-                                                <View style={styles.gifFavBadge}>
-                                                    <Text style={{ fontSize: 9 }}>⭐</Text>
-                                                </View>
-                                            ) : null}
                                         </Pressable>
                                     ))}
                                 </ScrollView>
@@ -822,7 +980,7 @@ export const LocketCommentSheet: React.FC<LocketCommentSheetProps> = ({
                                     ) : (
                                         <Text style={{ fontSize: 12, color: colors.textSecondary }}>
                                             {gifStatus === 'error'
-                                                ? 'Không tải được GIF, bạn thử lại sau nhé'
+                                                ? 'Không tải được GIF'
                                                 : 'Không tìm thấy GIF nào'}
                                         </Text>
                                     )}
@@ -963,6 +1121,17 @@ const styles = StyleSheet.create({
         padding: 24,
     },
     listContent: { padding: 14, gap: 12, flexGrow: 1 },
+    unreadDividerRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 10,
+        marginBottom: 10,
+        marginTop: 2,
+    },
+    unreadDividerLine: {
+        flex: 1,
+        height: StyleSheet.hairlineWidth,
+    },
     commentRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
     avatar: {
         width: 32,
@@ -974,6 +1143,22 @@ const styles = StyleSheet.create({
         marginTop: 2,
     },
     avatarImg: { width: 32, height: 32, borderRadius: 16 },
+    commentAuthorRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        marginBottom: 2,
+    },
+    newTagWrap: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4,
+    },
+    newDot: {
+        width: 5,
+        height: 5,
+        borderRadius: 2.5,
+    },
     commentBubble: {
         borderRadius: 16,
         paddingHorizontal: 12,
@@ -1018,21 +1203,12 @@ const styles = StyleSheet.create({
         width: 82,
         height: 68,
         borderRadius: 12,
-        borderWidth: 1.5,
+        borderWidth: 1,
         overflow: 'hidden',
     },
     gifSuggestImg: {
         width: '100%',
         height: '100%',
-    },
-    gifFavBadge: {
-        position: 'absolute',
-        top: 3,
-        right: 3,
-        borderRadius: 999,
-        paddingHorizontal: 4,
-        paddingVertical: 1,
-        backgroundColor: 'rgba(16, 26, 53, 0.72)',
     },
     gifSearchInput: {
         height: 38,

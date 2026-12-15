@@ -32,6 +32,7 @@ interface LocketSnapCardProps {
   onReact: (id: string, emoji: string) => void;
   onOpenReactions: (id: string) => void;
   onOpenComments?: (snap: LocketSnapView) => void;
+  unreadComments?: LocketCommentItem[];
 }
 
 const LocketSnapCardInner: React.FC<LocketSnapCardProps> = ({
@@ -39,6 +40,7 @@ const LocketSnapCardInner: React.FC<LocketSnapCardProps> = ({
                                                               colors,
                                                               viewerId,
                                                               comments = [],
+                                                              unreadComments = [],
                                                               onDelete,
                                                               onReact,
                                                               onOpenReactions,
@@ -48,7 +50,8 @@ const LocketSnapCardInner: React.FC<LocketSnapCardProps> = ({
   const { myProfile, partnerProfile, membersById } = useSettingsStore();
   const maxVisibleChips = getResponsiveMaxVisibleChips(screenWidth);
   const [avatarError, setAvatarError] = useState(false);
-
+  const unreadCount = unreadComments?.length ?? 0;
+  const latestUnread = unreadCount > 0 ? unreadComments![unreadCount - 1] : null;
   const total = snap.reactions.length;
   const canDelete = canDeleteSnap(snap, viewerId);
   const summary = useMemo(() => summarizeReactions(snap.reactions), [snap.reactions, total]);
@@ -308,7 +311,7 @@ const LocketSnapCardInner: React.FC<LocketSnapCardProps> = ({
                               numberOfLines={2}
                           >
                             <Text style={{ fontWeight: '700' }}>{authorName}: </Text>
-                            {c.content}
+                            {c.content?.startsWith('__GIF__') ? 'Đã gửi một GIF' : c.content}
                           </Text>
                       );
                     })}
@@ -323,6 +326,41 @@ const LocketSnapCardInner: React.FC<LocketSnapCardProps> = ({
                     💬 Viết bình luận cho bức ảnh này...
                   </Text>
               )}
+            </Pressable>
+        ) : null}
+        {unreadCount > 0 ? (
+            <Pressable
+                onPress={() => onOpenComments?.(snap)}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 6,
+                  marginTop: 6,
+                  paddingHorizontal: 2,
+                }}
+            >
+              <View
+                  style={{
+                    width: 6,
+                    height: 6,
+                    borderRadius: 3,
+                    backgroundColor: colors.primary,
+                  }}
+              />
+              <Text
+                  style={{
+                    fontSize: 12,
+                    fontWeight: '600',
+                    color: colors.textPrimary,
+                    flex: 1,
+                  }}
+                  numberOfLines={1}
+              >
+                <Text style={{ color: colors.primary, fontWeight: '700' }}>
+                  {unreadCount} mới ·{' '}
+                </Text>
+                {latestUnread?.content?.startsWith('__GIF__') ? 'Đã gửi một GIF' : latestUnread?.content}
+              </Text>
             </Pressable>
         ) : null}
       </View>

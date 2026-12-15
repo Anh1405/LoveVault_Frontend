@@ -1275,7 +1275,144 @@ export const HomeScreen = () => {
         [mergedLocketSnaps, commentSnapId],
     );
     const closeCommentSheet = useCallback(() => setCommentSnapId(null), []);
+    const locketReadCommentsKey = React.useMemo(
+        () => `lovevault_locket_read_comments_v1_${coupleId || currentUserId || 'guest'}`,
+        [coupleId, currentUserId],
+    );
 
+    const [readCommentState, setReadCommentState] = useState<{
+        initializedAt: string;
+        seenIdsBySnap: Record<string, string[]>;
+    } | null>(null);
+
+    useEffect(() => {
+        let active = true;
+        storage.getItem(locketReadCommentsKey).then((raw) => {
+            if (!active) return;
+            if (raw) {
+                try {
+                    const parsed = JSON.parse(raw);
+                    if (parsed && typeof parsed === 'object' && parsed.seenIdsBySnap) {
+                        setReadCommentState({
+                            initializedAt:
+                                typeof parsed.initializedAt === 'string'
+                                    ? parsed.initializedAt
+                                    : new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
+                            seenIdsBySnap: parsed.seenIdsBySnap,
+                        });
+                        return;
+                    }
+                } catch {}
+            }
+            const initial = {
+                initializedAt: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
+                seenIdsBySnap: {},
+            };
+            setReadCommentState(initial);
+            void storage.setItem(locketReadCommentsKey, JSON.stringify(initial));
+        });
+        return () => {
+            active = false;
+        };
+    }, [locketReadCommentsKey]);
+
+    const markSnapCommentsRead = useCallback(
+        (snapId: string, commentIds: string[]) => {
+            if (!snapId || !Array.isArray(commentIds) || commentIds.length === 0) return;
+            setReadCommentState((prev) => {
+                const base = prev ?? {
+                    initializedAt: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
+                    seenIdsBySnap: {},
+                };
+                const existing = base.seenIdsBySnap[snapId] || [];
+                const existingSet = new Set(existing);
+                let hasNew = false;
+                for (const id of commentIds) {
+                    if (id && !existingSet.has(id)) {
+                        existingSet.add(id);
+                        hasNew = true;
+                    }
+                }
+                if (!hasNew) return prev;
+                const nextState = {
+                    ...base,
+                    seenIdsBySnap: {
+                        ...base.seenIdsBySnap,
+                        [snapId]: Array.from(existingSet).slice(-250),
+                    },
+                };
+                void storage.setItem(locketReadCommentsKey, JSON.stringify(nextState));
+                return nextState;
+            });
+        },
+        [locketReadCommentsKey],
+    );
+
+    const unreadCommentsBySnapId = React.useMemo(() => {
+        const out: Record<string, LocketCommentItem[]> = {};
+        if (!readCommentState) return out;
+
+        const initTime = new Date(readCommentState.initializedAt).getTime();
+        const myIdStr = currentUserId ? String(currentUserId).trim() : '';
+
+        for (const snap of mergedLocketSnaps) {
+            const list = commentsBySnapId[snap.id] || [];
+            if (list.length === 0) continue;
+
+            const seenSet = new Set(readCommentState.seenIdsBySnap[snap.id] || []);
+            const unread = list.filter((c) => {
+                if (!c?.id) return false;
+                if (myIdStr && String(c.senderId).trim() === myIdStr) return false;
+                if (seenSet.has(c.id)) return false;
+                if (c.createdAt && !Number.isNaN(initTime)) {
+                    const createdMs = new Date(c.createdAt).getTime();
+                    if (!Number.isNaN(createdMs) && createdMs < initTime) return false;
+                }
+                return true;
+            });
+
+            if (unread.length > 0) {
+                out[snap.id] = unread;
+            }
+        }
+        return out;
+    }, [readCommentState, mergedLocketSnaps, commentsBySnapId, currentUserId]);
+
+    const totalUnreadComments = React.useMemo(
+        () =>
+            Object.values(unreadCommentsBySnapId).reduce(
+                (sum, list) => sum + list.length,
+                0,
+            ),
+        [unreadCommentsBySnapId],
+    );
+
+    const firstUnreadSnap = React.useMemo(
+        () => mergedLocketSnaps.find((s) => (unreadCommentsBySnapId[s.id]?.length ?? 0) > 0) ?? null,
+        [mergedLocketSnaps, unreadCommentsBySnapId],
+    );
+
+    const handleOpenSnapComments = useCallback((snapItem: LocketSnapView) => {
+        setCommentSnapId(snapItem.id);
+    }, []);
+
+    useEffect(() => {
+        if (!qaSocket) return;
+        const onIncomingSnapComment = (payload: {
+            snapId?: string;
+            comment?: LocketCommentItem;
+        }) => {
+            if (!payload?.snapId || !payload?.comment) return;
+            handleCommentAdded(payload.snapId, payload.comment);
+            if (commentSnapId === payload.snapId) {
+                markSnapCommentsRead(payload.snapId, [payload.comment.id]);
+            }
+        };
+        qaSocket.on('locket:snap_commented', onIncomingSnapComment);
+        return () => {
+            qaSocket.off('locket:snap_commented', onIncomingSnapComment);
+        };
+    }, [qaSocket, handleCommentAdded, commentSnapId, markSnapCommentsRead]);
     const switchSegWidth = Math.max(0, (switchWidth - PAGE_SWITCH_PADDING * 2) / 2);
 
     // Vị trí cục trượt trên thanh Locket | Không gian
@@ -1648,12 +1785,13 @@ export const HomeScreen = () => {
                         )}
                         {PAGE_LABELS.map((label, idx) => {
                             const active = currentPage === idx;
+                            const showUnreadBadge = idx === 0 && totalUnreadComments > 0;
                             return (
                                 <Pressable
                                     key={label}
                                     accessibilityRole="tab"
                                     accessibilityState={{ selected: active }}
-                                    style={styles.pageSwitchItem}
+                                    style={[styles.pageSwitchItem, { flexDirection: 'row', gap: 6 }]}
                                     onPress={() => switchHorizontalPage(idx as 0 | 1)}
                                 >
                                     <Text
@@ -1665,6 +1803,29 @@ export const HomeScreen = () => {
                                     >
                                         {label}
                                     </Text>
+                                    {showUnreadBadge ? (
+                                        <View
+                                            style={{
+                                                minWidth: 16,
+                                                height: 16,
+                                                paddingHorizontal: 4,
+                                                borderRadius: 8,
+                                                backgroundColor: active ? '#FFFFFF' : colors.primary,
+                                                justifyContent: 'center',
+                                                alignItems: 'center',
+                                            }}
+                                        >
+                                            <Text
+                                                style={{
+                                                    fontSize: 10,
+                                                    fontWeight: '800',
+                                                    color: active ? colors.primary : '#FFFFFF',
+                                                }}
+                                            >
+                                                {totalUnreadComments > 99 ? '99+' : totalUnreadComments}
+                                            </Text>
+                                        </View>
+                                    ) : null}
                                 </Pressable>
                             );
                         })}
@@ -1760,6 +1921,47 @@ export const HomeScreen = () => {
                                     </Text>
                                 </View>
                             </View>
+                            {totalUnreadComments > 0 && firstUnreadSnap ? (
+                                <Pressable
+                                    style={{
+                                        flexDirection: 'row',
+                                        alignItems: 'center',
+                                        justifyContent: 'space-between',
+                                        backgroundColor: colors.surfaceVariant,
+                                        borderRadius: 12,
+                                        paddingHorizontal: 14,
+                                        paddingVertical: 10,
+                                        marginBottom: 12,
+                                        gap: 10,
+                                    }}
+                                    onPress={() => handleOpenSnapComments(firstUnreadSnap)}
+                                >
+                                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+                                        <View
+                                            style={{
+                                                width: 7,
+                                                height: 7,
+                                                borderRadius: 3.5,
+                                                backgroundColor: colors.primary,
+                                            }}
+                                        />
+                                        <Text
+                                            style={{
+                                                fontSize: 13,
+                                                fontWeight: '600',
+                                                color: colors.textPrimary,
+                                                flex: 1,
+                                            }}
+                                            numberOfLines={1}
+                                        >
+                                            {partnerProfile.nickname} vừa bình luận ({totalUnreadComments} mới)
+                                        </Text>
+                                    </View>
+                                    <Text style={{ fontSize: 12, fontWeight: '700', color: colors.primary }}>
+                                        Xem
+                                    </Text>
+                                </Pressable>
+                            ) : null}
 
                             {mergedLocketSnaps.length === 0 ? (
                                 <View
@@ -1783,10 +1985,11 @@ export const HomeScreen = () => {
                                         colors={colors}
                                         viewerId={currentUserId}
                                         comments={commentsBySnapId[item.id] || EMPTY_LIST}
+                                        unreadComments={unreadCommentsBySnapId[item.id] || EMPTY_LIST}
                                         onDelete={handleDeleteLocketSnap}
                                         onReact={handleReactLocketSnap}
                                         onOpenReactions={setReactionSnapId}
-                                        onOpenComments={(s) => setCommentSnapId(s.id)}
+                                        onOpenComments={handleOpenSnapComments}
                                     />
                                 ))
                             )}
@@ -2920,6 +3123,12 @@ export const HomeScreen = () => {
                 snap={commentSnap}
                 colors={colors}
                 qaSocket={qaSocket}
+                unreadCommentIds={
+                    commentSnap
+                        ? (unreadCommentsBySnapId[commentSnap.id] || EMPTY_LIST).map((c) => c.id)
+                        : EMPTY_LIST
+                }
+                onMarkSnapCommentsRead={markSnapCommentsRead}
                 onClose={closeCommentSheet}
                 onCommentAdded={handleCommentAdded}
             />
@@ -3182,7 +3391,6 @@ export const HomeScreen = () => {
                                         Xóa vĩnh viễn
                                     </Text>
                                 </Pressable>
-
                                 <Pressable
                                     style={[
                                         styles.addBtn,
@@ -3199,6 +3407,7 @@ export const HomeScreen = () => {
                     </View>
                 </View>
             </Modal>
+
         </View>
     );
 };
