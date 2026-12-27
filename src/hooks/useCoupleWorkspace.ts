@@ -1431,21 +1431,22 @@ export function useCoupleWorkspace() {
         const norm = normalizeAiBody(candidate);
         if (!norm || norm.length < 8) return true;
         if (previous && normalizeAiBody(previous) === norm) return true;
-        const history = recentAiBodiesRef.current?.get(eventId) || [];
-        return history.some((h) => h === norm);
+        const history = recentAiBodiesRef.current.get(eventId) || [];
+        return history.some((h) => normalizeAiBody(h) === norm);
       },
       [normalizeAiBody],
   );
 
   const rememberAiBody = useCallback(
       (eventId: string, body: string) => {
-        const norm = normalizeAiBody(body);
-        if (!norm) return;
-        if (!recentAiBodiesRef.current) {
-          recentAiBodiesRef.current = new Map();
-        }
+        const trimmed = body.trim();
+        const norm = normalizeAiBody(trimmed);
+        if (!trimmed || !norm) return;
         const prev = recentAiBodiesRef.current.get(eventId) || [];
-        const next = [norm, ...prev.filter((h) => h !== norm)].slice(0, 5);
+        const next = [
+          trimmed,
+          ...prev.filter((h) => normalizeAiBody(h) !== norm),
+        ].slice(0, 6);
         recentAiBodiesRef.current.set(eventId, next);
       },
       [normalizeAiBody],
@@ -1460,37 +1461,76 @@ export function useCoupleWorkspace() {
         partnerName: string;
         tone?: AiToneStyle;
         previousMessage?: string;
+        includeGiftIdea?: boolean;
+        isOwnBirthday?: boolean;
       }) => {
-        const baseTone = params.tone || (params.category === 'BIRTHDAY' ? 'GIFT_HINT' : 'FUNNY');
-        const altTone: AiToneStyle = baseTone === 'FUNNY' ? 'GIFT_HINT' : 'FUNNY';
+        const isOwnBirthday = Boolean(params.isOwnBirthday);
+        const baseTone: AiToneStyle =
+            params.tone ||
+            (params.category === 'BIRTHDAY' && !isOwnBirthday ? 'GIFT_HINT' : 'FUNNY');
+        const includeGiftIdea =
+            !isOwnBirthday &&
+            Boolean(
+                params.includeGiftIdea ||
+                baseTone === 'GIFT_HINT' ||
+                (params.category === 'BIRTHDAY' && params.daysUntilEvent <= 30),
+            );
 
-        let message = await LocalNotificationService.generateAiFunnyReminder({
-          title: params.title,
-          category: params.category,
-          daysUntilEvent: params.daysUntilEvent,
-          partnerName: params.partnerName,
-          tone: baseTone,
-        });
+        const existingHistory = recentAiBodiesRef.current.get(params.eventId) || [];
+        const seenNorms = new Set<string>();
+        const avoidMessages: string[] = [];
 
-        if (isNearDuplicateAi(params.eventId, message, params.previousMessage)) {
-          const altDays = Math.max(
-              0,
-              params.daysUntilEvent + (params.daysUntilEvent % 2 === 0 ? 1 : -1),
-          );
-          message = await LocalNotificationService.generateAiFunnyReminder({
+        for (const candidate of [params.previousMessage, ...existingHistory]) {
+          const clean = candidate?.trim();
+          if (!clean || clean.startsWith('Đang cập nhật lời nhắc')) continue;
+          const norm = normalizeAiBody(clean);
+          if (!norm || seenNorms.has(norm)) continue;
+          seenNorms.add(norm);
+          avoidMessages.push(clean);
+          if (avoidMessages.length >= 6) break;
+        }
+
+        const requestReminder = async (toneToUse: AiToneStyle, avoidList: string[]) => {
+          try {
+            const res = await api.post('/api/v1/ai/generate-reminder', {
+              title: params.title,
+              category: params.category,
+              daysUntilEvent: params.daysUntilEvent,
+              partnerName: params.partnerName,
+              tone: toneToUse,
+              includeGiftIdea,
+              isOwnBirthday,
+              avoidMessages: avoidList.slice(0, 6),
+            });
+            const apiMsg =
+                typeof res?.data?.message === 'string' ? res.data.message.trim() : '';
+            if (apiMsg) return apiMsg;
+          } catch {
+            // Fallback xuống service cũ nếu mạng lỗi / API không phản hồi
+          }
+
+          return LocalNotificationService.generateAiFunnyReminder({
             title: params.title,
             category: params.category,
-            daysUntilEvent: altDays,
+            daysUntilEvent: params.daysUntilEvent,
             partnerName: params.partnerName,
-            tone: altTone,
+            tone: toneToUse,
           });
+        };
+
+        let message = await requestReminder(baseTone, avoidMessages);
+
+        // Retry giữ nguyên daysUntilEvent và tone, chỉ bổ sung câu vừa trùng vào avoidMessages
+        if (isNearDuplicateAi(params.eventId, message, params.previousMessage)) {
+          const retryAvoid = [message, ...avoidMessages].slice(0, 6);
+          message = await requestReminder(baseTone, retryAvoid);
         }
 
         if (isNearDuplicateAi(params.eventId, message, params.previousMessage)) {
           const suffixPool = [
-            ' Nhớ chuẩn bị sớm nhé.',
-            ' Đừng để trôi mất ngày này.',
-            ' Một chút bất ngờ sẽ rất đáng.',
+            'Nhớ chuẩn bị sớm nhé.',
+            'Đừng để trôi mất ngày này.',
+            'Một chút bất ngờ sẽ rất đáng.',
           ];
           const pick = suffixPool[Math.floor(Math.random() * suffixPool.length)];
           if (!message.includes(pick.trim())) {
@@ -1501,7 +1541,7 @@ export function useCoupleWorkspace() {
         rememberAiBody(params.eventId, message);
         return message;
       },
-      [isNearDuplicateAi, rememberAiBody],
+      [normalizeAiBody, isNearDuplicateAi, rememberAiBody],
   );
 
   /**
@@ -1735,11 +1775,12 @@ export function useCoupleWorkspace() {
         recentAiBodiesRef.current = new Map();
       }
       parsedEvents.forEach((ev) => {
-        if (ev.customMessage && ev.category !== 'DATE_PLAN') {
-          const norm = normalizeAiBody(ev.customMessage);
-          if (norm) {
-            recentAiBodiesRef.current.set(ev.id, [norm]);
-          }
+        if (
+            ev.customMessage &&
+            ev.category !== 'DATE_PLAN' &&
+            !ev.customMessage.startsWith('Đang cập nhật lời nhắc')
+        ) {
+          recentAiBodiesRef.current.set(ev.id, [ev.customMessage.trim()]);
         }
       });
 
@@ -1908,13 +1949,22 @@ export function useCoupleWorkspace() {
 
       for (const ev of staleEvents) {
         const daysLeft = computeDaysUntilNextOccurrence(ev.eventDate);
+        const isOwnBirthday = Boolean(
+            ev.category === 'BIRTHDAY' &&
+            ev.isAutoBirthday &&
+            String(ev.ownerUserId) === String(currentUserId),
+        );
         const freshAiMessage = await generateUniqueAiReminder({
           eventId: ev.id,
           title: ev.title,
           category: ev.category === 'BIRTHDAY' ? 'BIRTHDAY' : 'ANNIVERSARY',
           daysUntilEvent: daysLeft,
           partnerName: partnerProfile.nickname,
-          tone: ev.aiTone || (ev.category === 'BIRTHDAY' ? 'GIFT_HINT' : 'FUNNY'),
+          tone:
+              ev.aiTone ||
+              (ev.category === 'BIRTHDAY' && !isOwnBirthday ? 'GIFT_HINT' : 'FUNNY'),
+          isOwnBirthday,
+          includeGiftIdea: !isOwnBirthday && ev.category === 'BIRTHDAY',
           previousMessage: ev.customMessage,
         });
 
@@ -1958,6 +2008,7 @@ export function useCoupleWorkspace() {
     }
   }, [
     isLoaded,
+    currentUserId,
     notificationPrefs.enableAiFunnyTone,
     partnerProfile.nickname,
     generateUniqueAiReminder,
@@ -2312,13 +2363,22 @@ export function useCoupleWorkspace() {
         const daysLeft = computeDaysUntilNextOccurrence(eventItem.eventDate);
         const startMs = Date.now();
 
+        const isOwnBirthday = Boolean(
+            eventItem.category === 'BIRTHDAY' &&
+            eventItem.isAutoBirthday &&
+            String(eventItem.ownerUserId) === String(currentUserId),
+        );
         const freshMessage = await generateUniqueAiReminder({
           eventId: eventItem.id,
           title: eventItem.title,
           category: eventItem.category === 'BIRTHDAY' ? 'BIRTHDAY' : 'ANNIVERSARY',
           daysUntilEvent: daysLeft,
           partnerName: partnerProfile.nickname,
-          tone: eventItem.aiTone || 'FUNNY',
+          tone:
+              eventItem.aiTone ||
+              (eventItem.category === 'BIRTHDAY' && !isOwnBirthday ? 'GIFT_HINT' : 'FUNNY'),
+          isOwnBirthday,
+          includeGiftIdea: !isOwnBirthday,
           previousMessage: eventItem.customMessage,
         });
 
@@ -2340,7 +2400,14 @@ export function useCoupleWorkspace() {
         void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         return { freshMessage, elapsedMs };
       },
-      [partnerProfile.nickname, generateUniqueAiReminder, workspaceKeys.EVENTS, syncRoomSnapshotToCloud, finalizeList],
+      [
+        currentUserId,
+        partnerProfile.nickname,
+        generateUniqueAiReminder,
+        workspaceKeys.EVENTS,
+        syncRoomSnapshotToCloud,
+        finalizeList,
+      ],
   );
 
   const reactToLocketSnap = useCallback(
@@ -2489,13 +2556,22 @@ export function useCoupleWorkspace() {
         if (payload.category !== 'DATE_PLAN' && (!finalMessage || payload.autoDailyAi !== false)) {
           const daysLeft = computeDaysUntilNextOccurrence(payload.eventDate);
           try {
+            const isOwnBirthday = Boolean(
+                payload.category === 'BIRTHDAY' &&
+                payload.isAutoBirthday &&
+                String(payload.ownerUserId) === String(currentUserId),
+            );
             finalMessage = await generateUniqueAiReminder({
               eventId: targetId,
               title: payload.title,
               category: payload.category === 'BIRTHDAY' ? 'BIRTHDAY' : 'ANNIVERSARY',
               daysUntilEvent: daysLeft,
               partnerName: partnerProfile.nickname,
-              tone: payload.aiTone || 'FUNNY',
+              tone:
+                  payload.aiTone ||
+                  (payload.category === 'BIRTHDAY' && !isOwnBirthday ? 'GIFT_HINT' : 'FUNNY'),
+              isOwnBirthday,
+              includeGiftIdea: !isOwnBirthday && payload.category === 'BIRTHDAY',
               previousMessage: payload.customMessage,
             });
           } catch {
@@ -2633,7 +2709,14 @@ export function useCoupleWorkspace() {
 
         void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       },
-      [partnerProfile.nickname, generateUniqueAiReminder, workspaceKeys.EVENTS, syncRoomSnapshotToCloud, finalizeList],
+      [
+        currentUserId,
+        partnerProfile.nickname,
+        generateUniqueAiReminder,
+        workspaceKeys.EVENTS,
+        syncRoomSnapshotToCloud,
+        finalizeList,
+      ],
   );
 
   const deleteEvent = useCallback(
