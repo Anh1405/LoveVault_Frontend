@@ -6,7 +6,8 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-
+import React, { useEffect } from 'react';
+import { ActivityIndicator, Platform, View } from 'react-native';
 import { useAuthStore } from './src/store/useAuthStore';
 import { LoginScreen } from './src/screens/LoginScreen';
 import { RegisterScreen } from './src/screens/RegisterScreen';
@@ -39,7 +40,20 @@ export default function App() {
   const coupleId = useAuthStore((state) => state.coupleId);
   const isLoading = useAuthStore((state) => state.isLoading);
   const initAuth = useAuthStore((state) => state.initAuth);
+useEffect(() => {
+    if (Platform.OS === 'web' && typeof document !== 'undefined') {
+      document.documentElement.setAttribute('lang', 'vi');
+      document.documentElement.setAttribute('translate', 'no');
+      document.documentElement.classList.add('notranslate');
 
+      if (!document.querySelector('meta[name="google"]')) {
+        const meta = document.createElement('meta');
+        meta.name = 'google';
+        meta.content = 'notranslate';
+        document.head.appendChild(meta);
+      }
+    }
+  }, []);
   useEffect(() => {
     if (typeof initAuth === 'function') {
       void initAuth();
