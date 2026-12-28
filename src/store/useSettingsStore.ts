@@ -197,7 +197,12 @@ const parseTs = (v?: string | null): number => {
 // Theo dõi các thao tác ghi đang chạy để vòng pull nền không bao giờ ghi đè cài đặt vừa bấm
 let pendingLocalWrites = 0;
 let localWriteVersion = 0;
-
+let onSharedSettingsSynced: ((payload: { updatedAt: string }) => void) | null = null;
+export const registerSharedSettingsSyncedHandler = (
+    cb: ((payload: { updatedAt: string }) => void) | null,
+) => {
+  onSharedSettingsSynced = cb;
+};
 const isSyncableMediaUri = (uri?: string | null): uri is string =>
     typeof uri === 'string' && (/^https?:\/\//i.test(uri) || /^data:image\//i.test(uri));
 
@@ -540,7 +545,7 @@ function normalizeCouponsForRoom(
     myUserId: string | null,
     partnerUserId: string | null,
 ): LoveCouponItem[] {
-  const list = Array.isArray(rawCoupons) && rawCoupons.length > 0 ? rawCoupons : DEFAULT_COUPONS;
+  const list = Array.isArray(rawCoupons) ? rawCoupons : DEFAULT_COUPONS;
   const sortedUserIds = [myUserId, partnerUserId]
       .filter((id): id is string => Boolean(id && !isPlaceholderUid(id)))
       .map(String)
@@ -656,6 +661,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
             profiles: serverMembers,
           },
         });
+        onSharedSettingsSynced?.({ updatedAt: localPayload.updatedAt });
       } catch (err: any) {
         console.warn(
             '[settings] Đồng bộ shared-settings thất bại:',

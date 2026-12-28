@@ -1,6 +1,5 @@
 // src/components/home/modals/ProfileModal.tsx
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { useAliasStore, useProfiles } from '../../../store/useAliasStore';
 import {
   View,
   Text,
@@ -203,6 +202,8 @@ export const ProfileModal: React.FC<{
   }`;
 
   const {
+    myProfile,
+    partnerProfile,
     myPrivateNote,
     loveCoupons,
     updateProfiles,
@@ -215,7 +216,7 @@ export const ProfileModal: React.FC<{
     deleteLoveCoupon,
   } = useSettingsStore();
 
-  const { myProfile, partnerProfile } = useProfiles();
+
 
   const [profileTab, setProfileTab] = useState<'INFO' | 'COUPONS' | 'FUN_ZONE'>('INFO');
   const [couponOwnerFilter, setCouponOwnerFilter] = useState<'MINE' | 'PARTNER'>('MINE');
@@ -325,13 +326,17 @@ export const ProfileModal: React.FC<{
     if (!visible || isDirtyRef.current) return;
     setMyNick(myProfile.nickname);
     setPartnerNick(partnerProfile.nickname);
+    setMyMood(myProfile.moodEmoji);
     setMyBirthIso(myProfile.birthDate || null);
     setPartnerBirthIso(partnerProfile.birthDate || null);
+    setMyAvatarBroken(false);
+    setPartnerAvatarBroken(false);
     setMyAvatarUri(sanitizeAvatarUri(myProfile.avatarUri));
     setPartnerAvatarUri(sanitizeAvatarUri(partnerProfile.avatarUri));
   }, [
     visible,
     myProfile.nickname,
+    myProfile.moodEmoji,
     myProfile.birthDate,
     myProfile.avatarUri,
     partnerProfile.nickname,
@@ -534,6 +539,7 @@ export const ProfileModal: React.FC<{
     }
 
     const myPatch: Partial<PersonProfile> = {
+      nickname: myNick.trim() || 'Bạn',
       birthDate: finalMyBirth,
       moodEmoji: myMood,
       lastActiveAt: 'Đang hoạt động',
@@ -543,21 +549,13 @@ export const ProfileModal: React.FC<{
     }
 
     const partnerPatch: Partial<PersonProfile> = {
+      nickname: partnerNick.trim() || 'Người ấy',
       birthDate: finalPartnerBirth,
     };
     if (permanentPartnerAvatar) {
       partnerPatch.avatarUri = permanentPartnerAvatar;
     }
-    const aliasPatch: Record<string, string> = {};
-    if (currentUserId) aliasPatch[currentUserId] = myNick.trim();
-    if (partnerProfile.userId) aliasPatch[partnerProfile.userId] = partnerNick.trim();
 
-    try {
-      await useAliasStore.getState().save(aliasPatch);
-    } catch {
-      Alert.alert('Chưa lưu được biệt danh', 'Kiểm tra mạng rồi thử lại.');
-      return;
-    }
     await updateProfiles(myPatch, partnerPatch);
 
     await updateMyPrivateNote({

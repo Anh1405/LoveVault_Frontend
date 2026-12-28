@@ -156,8 +156,10 @@ export const SettingsModal: React.FC<{
 
   // Chỉ nạp dữ liệu form đúng lúc mở modal (tránh bị polling nền ghi đè khi đang gõ)
   const wasVisibleRef = useRef(false);
+  const isProfileDirtyRef = useRef(false);
   useEffect(() => {
     if (visible && !wasVisibleRef.current) {
+      isProfileDirtyRef.current = false;
       setEditFullName(user?.fullName || myProfile.nickname || '');
       setEditMyNickname(myProfile.nickname || '');
       setEditPartnerNickname(partnerProfile.nickname || '');
@@ -175,7 +177,17 @@ export const SettingsModal: React.FC<{
     }
     wasVisibleRef.current = visible;
   }, [visible, user, myProfile, partnerProfile, momoFund]);
-
+  useEffect(() => {
+    if (!visible || isProfileDirtyRef.current) return;
+    setEditMyNickname(myProfile.nickname || '');
+    setEditPartnerNickname(partnerProfile.nickname || '');
+    setEditStatusText(myProfile.customStatusText || '');
+  }, [
+    visible,
+    myProfile.nickname,
+    myProfile.customStatusText,
+    partnerProfile.nickname,
+  ]);
   const handleConfirmImport = async () => {
     if (!importJsonText.trim()) {
       showAlert('Chưa có dữ liệu', 'Vui lòng dán nội dung JSON bản sao lưu vào ô.');
@@ -246,7 +258,7 @@ export const SettingsModal: React.FC<{
             nickname: cleanPartnerNick,
           },
       );
-
+      isProfileDirtyRef.current = false;
       let serverNameSynced = true;
       if (user && token) {
         const updatedUser = { ...user, fullName: cleanName };
@@ -707,7 +719,10 @@ export const SettingsModal: React.FC<{
                       { borderColor: colors.outline, color: colors.textPrimary },
                     ]}
                     value={editFullName}
-                    onChangeText={setEditFullName}
+                    onChangeText={(txt) => {
+                      isProfileDirtyRef.current = true;
+                      setEditMyNickname(txt);
+                    }}
                     placeholder="Nhập họ tên của bạn"
                     placeholderTextColor={colors.textSecondary}
                 />
@@ -731,7 +746,10 @@ export const SettingsModal: React.FC<{
                           { borderColor: colors.outline, color: colors.textPrimary },
                         ]}
                         value={editMyNickname}
-                        onChangeText={setEditMyNickname}
+                        onChangeText={(txt) => {
+                          isProfileDirtyRef.current = true;
+                          setEditPartnerNickname(txt);
+                        }}
                         placeholder="VD: Anh / Em"
                         placeholderTextColor={colors.textSecondary}
                     />
@@ -750,7 +768,10 @@ export const SettingsModal: React.FC<{
                           { borderColor: colors.outline, color: colors.textPrimary },
                         ]}
                         value={editPartnerNickname}
-                        onChangeText={setEditPartnerNickname}
+                        onChangeText={(txt) => {
+                          isProfileDirtyRef.current = true;
+                          setEditStatusText(txt);
+                        }}
                         placeholder="VD: Bé Yêu"
                         placeholderTextColor={colors.textSecondary}
                     />

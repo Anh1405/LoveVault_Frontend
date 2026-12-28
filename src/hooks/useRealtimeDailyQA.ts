@@ -6,7 +6,11 @@ import * as Haptics from 'expo-haptics';
 import { api } from '../services/api';
 import { storage } from '../services/storage';
 import { useAuthStore } from '../store/useAuthStore';
-import { useSettingsStore } from '../store/useSettingsStore';
+import {
+    useSettingsStore,
+    registerSharedSettingsSyncedHandler,
+} from '../store/useSettingsStore';
+
 import {
   COUPLE_QUESTION_BANK,
   QuestionCategory,
@@ -263,44 +267,66 @@ export function useRealtimeDailyQA() {
         reconnectionDelay: 2000,
       });
 
-      socketRef.current = socket;
+        socketRef.current = socket;
 
-      socket.on('connect', () => {
-        if (isMounted) setIsLive(true);
-      });
-
-      socket.on(
-          'qa:partner_typing',
-          (payload: { userId: string; nickname?: string; isTyping: boolean }) => {
-            if (!isMounted || String(payload.userId) === String(currentUserId))
-              return;
-            if (payload.isTyping) {
-              setPartnerTypingName(payload.nickname || 'Người ấy');
-              if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
-              typingTimeoutRef.current = setTimeout(() => {
-                setPartnerTypingName(null);
-              }, 3500);
-            } else {
-              setPartnerTypingName(null);
+        // Khi useSettingsStore PATCH thành công -> bắn tín hiệu sang máy đối phương
+        registerSharedSettingsSyncedHandler((payload) => {
+            if (socketRef.current?.connected) {
+                socketRef.current.emit('room:shared_settings_updated', payload);
             }
-          },
-      );
+        });
 
-      socket.on('qa:state_updated', (serverRecord: any) => {
-        if (!isMounted || !serverRecord?.questionId) return;
-        const nextState = mapServerRecordToClient(serverRecord);
-        if (nextState.bothAnswered && !prevBothAnsweredRef.current) {
-          void Haptics.notificationAsync(
-              Haptics.NotificationFeedbackType.Success,
-          );
-        }
-        prevBothAnsweredRef.current = nextState.bothAnswered;
-        setPartnerTypingName(null);
-        setActiveQA(nextState);
-      });
+        socket.on('connect', () => {
+            if (isMounted) {
+                setIsLive(true);
+                void useSettingsStore.getState().pullSharedRoomSettingsFromServer();
+            }
+        });
+
+        socket.on(
+            'qa:partner_typing',
+            (payload: { userId: string; nickname?: string; isTyping: boolean }) => {
+                if (!isMounted || String(payload.userId) === String(currentUserId))
+                    return;
+                if (payload.isTyping) {
+                    setPartnerTypingName(payload.nickname || 'Người ấy');
+                    if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+                    typingTimeoutRef.current = setTimeout(() => {
+                        setPartnerTypingName(null);
+                    }, 3500);
+                } else {
+                    setPartnerTypingName(null);
+                }
+            },
+        );
+
+        socket.on('qa:state_updated', (serverRecord: any) => {
+            if (!isMounted || !serverRecord?.questionId) return;
+            const nextState = mapServerRecordToClient(serverRecord);
+            if (nextState.bothAnswered && !prevBothAnsweredRef.current) {
+                void Haptics.notificationAsync(
+                    Haptics.NotificationFeedbackType.Success,
+                );
+            }
+            prevBothAnsweredRef.current = nextState.bothAnswered;
+            setPartnerTypingName(null);
+            setActiveQA(nextState);
+        });
+
+        socket.on(
+            'room:shared_settings_changed',
+            (payload: { coupleId?: string; senderId?: string; updatedAt?: string }) => {
+                if (!isMounted) return;
+                const store = useSettingsStore.getState();
+                if (payload?.coupleId && payload.coupleId !== store.activeCoupleId) {
+                    return;
+                }
+                void store.pullSharedRoomSettingsFromServer();
+            },
+        );
     };
 
-    void connectSocket();
+      void connectSocket();
 
     // Vòng lặp Fast-Sync 1.8 giây đảm bảo dù WebSocket chưa bật trên Render thì 2 máy vẫn nhảy đáp án tức thì
     const pollTimer = setInterval(() => {
@@ -309,14 +335,16 @@ export function useRealtimeDailyQA() {
       }
     }, 1800);
 
-    const appStateSub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') {
-        void syncFromCloud(true);
-      }
-    });
+      const appStateSub = AppState.addEventListener('change', (state) => {
+          if (state === 'active') {
+              void syncFromCloud(true);
+              void useSettingsStore.getState().pullSharedRoomSettingsFromServer();
+          }
+      });
 
     return () => {
-      isMounted = false;
+        isMounted = false;
+        registerSharedSettingsSyncedHandler(null);
       clearInterval(pollTimer);
       appStateSub.remove();
       if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
