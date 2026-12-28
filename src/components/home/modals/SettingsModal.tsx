@@ -683,7 +683,7 @@ export const SettingsModal: React.FC<{
                         style={{ fontSize: 16, fontWeight: '700', color: colors.textPrimary }}
                         numberOfLines={1}
                     >
-                      {user?.fullName || myProfile.nickname}
+                      {myProfile.nickname || user?.fullName}
                     </Text>
                     <Text
                         style={{ fontSize: 12, color: colors.textSecondary, marginTop: 3 }}
@@ -713,16 +713,11 @@ export const SettingsModal: React.FC<{
                 <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>
                   Họ và tên tài khoản
                 </Text>
+                {/* Ô Họ và tên tài khoản */}
                 <TextInput
-                    style={[
-                      styles.inputBox,
-                      { borderColor: colors.outline, color: colors.textPrimary },
-                    ]}
+                    style={[styles.inputBox, { borderColor: colors.outline, color: colors.textPrimary }]}
                     value={editFullName}
-                    onChangeText={(txt) => {
-                      isProfileDirtyRef.current = true;
-                      setEditMyNickname(txt);
-                    }}
+                    onChangeText={setEditFullName}
                     placeholder="Nhập họ tên của bạn"
                     placeholderTextColor={colors.textSecondary}
                 />
@@ -740,15 +735,13 @@ export const SettingsModal: React.FC<{
                     >
                       Biệt danh của bạn
                     </Text>
+                    {/* Ô Biệt danh của bạn */}
                     <TextInput
-                        style={[
-                          styles.inputBox,
-                          { borderColor: colors.outline, color: colors.textPrimary },
-                        ]}
+                        style={[styles.inputBox, { borderColor: colors.outline, color: colors.textPrimary }]}
                         value={editMyNickname}
                         onChangeText={(txt) => {
                           isProfileDirtyRef.current = true;
-                          setEditPartnerNickname(txt);
+                          setEditMyNickname(txt);
                         }}
                         placeholder="VD: Anh / Em"
                         placeholderTextColor={colors.textSecondary}
@@ -762,15 +755,13 @@ export const SettingsModal: React.FC<{
                     >
                       Biệt danh người thương
                     </Text>
+                    {/* Ô Biệt danh người thương */}
                     <TextInput
-                        style={[
-                          styles.inputBox,
-                          { borderColor: colors.outline, color: colors.textPrimary },
-                        ]}
+                        style={[styles.inputBox, { borderColor: colors.outline, color: colors.textPrimary }]}
                         value={editPartnerNickname}
                         onChangeText={(txt) => {
                           isProfileDirtyRef.current = true;
-                          setEditStatusText(txt);
+                          setEditPartnerNickname(txt);
                         }}
                         placeholder="VD: Bé Yêu"
                         placeholderTextColor={colors.textSecondary}
@@ -781,13 +772,14 @@ export const SettingsModal: React.FC<{
                 <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>
                   Dòng trạng thái
                 </Text>
+                {/* Ô Dòng trạng thái */}
                 <TextInput
-                    style={[
-                      styles.inputBox,
-                      { borderColor: colors.outline, color: colors.textPrimary },
-                    ]}
+                    style={[styles.inputBox, { borderColor: colors.outline, color: colors.textPrimary }]}
                     value={editStatusText}
-                    onChangeText={setEditStatusText}
+                    onChangeText={(txt) => {
+                      isProfileDirtyRef.current = true;
+                      setEditStatusText(txt);
+                    }}
                     placeholder="VD: Đang nhớ đằng ấy..."
                     placeholderTextColor={colors.textSecondary}
                 />
